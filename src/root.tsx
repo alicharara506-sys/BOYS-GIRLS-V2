@@ -1,3 +1,4 @@
+import { getServerEnv } from "./server/env.server";
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, redirect, useLocation, useRouteError, useRouteLoaderData } from "react-router";
 import { globalStructuredData } from "./config/seo";
 import { buildPageMeta } from "./config/meta";
@@ -50,7 +51,8 @@ import "./brands.css";
 
 export const meta: MetaFunction = ({ location }) => buildPageMeta(location.pathname, new URLSearchParams(location.search).get("lang") === "ar" ? "ar" : "en");
 
-export async function loader({ request }: LoaderFunctionArgs) {
+export async function loader({ request, context }: LoaderFunctionArgs) {
+  const env = getServerEnv(context);
   const url = new URL(request.url);
   const canonical = new URL(business.siteUrl);
   const next = new URL(url);
@@ -67,7 +69,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
 
   const admin = /^\/admin(?:\/|$)/i.test(routePathname(url.pathname));
   const [managed, site] = await Promise.all([admin ? { enabled: true, products: [] } : storefrontCatalog(), storefrontSite()]);
-  return { language, delivery: site.delivery, menu: site.menu, categories: site.categories, catalog: managed.enabled ? managed.products : previewProducts, managedCatalog: managed.enabled, commerceMode: commerceEnabled(), supabase: {url:process.env.SUPABASE_URL||"",key:process.env.SUPABASE_ANON_KEY||""} };
+  return { language, delivery: site.delivery, menu: site.menu, categories: site.categories, catalog: managed.enabled ? managed.products : previewProducts, managedCatalog: managed.enabled, commerceMode: commerceEnabled(), supabase: {url:env.SUPABASE_URL||"",key:env.SUPABASE_ANON_KEY||""} };
 }
 
 // Language variants have stable URLs; filter changes do not reload root data.

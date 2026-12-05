@@ -89,6 +89,7 @@ app.get("/__admin-fixture", (_request, response) => response.type("html").send(`
 `));
 const server = createHttpServer(app);
 const vite = await createServer({
+  configFile: "vite.node.config.ts",
   plugins: [fixturePlugin],
   // Owner and fixture servers can run together without replacing each other's React bundles.
   cacheDir: "node_modules/.vite-storefront",
@@ -97,7 +98,7 @@ const vite = await createServer({
   appType: "custom",
 });
 app.use(vite.middlewares);
-app.use(createRequestHandler({build:() => vite.ssrLoadModule("virtual:react-router/server-build"),mode:"development"}));
+app.use(createRequestHandler({build:() => vite.ssrLoadModule("virtual:react-router/server-build"),mode:"development", getLoadContext: () => ({ cloudflare: { env: {}, ctx: { waitUntil() {} } } })}));
 server.listen(5583, "127.0.0.1", () => console.log("Isolated UI fixtures: http://127.0.0.1:5583 (no external services or real orders)"));
 let stopping = false;
 const stop = async () => {

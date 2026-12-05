@@ -1,11 +1,21 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "rootDirs": [".", "./.react-router/types"],
-    "types": ["vite/client", "node"],
+    "rootDirs": [
+      ".",
+      "./.react-router/types"
+    ],
+    "types": [
+      "vite/client",
+      "node"
+    ],
     "jsx": "react-jsx",
     "strict": true,
     "skipLibCheck": true,
@@ -15,5 +25,10 @@
     "noEmit": true,
     "allowJs": true
   },
-  "include": ["src", ".react-router/types/**/*"]
+  "include": [
+    "src",
+    ".react-router/types/**/*",
+    "workers/**/*",
+    "worker-configuration.d.ts"
+  ]
 }

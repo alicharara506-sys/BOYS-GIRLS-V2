@@ -1,10 +1,5 @@
-import {
-  createHash,
-  createHmac,
-  randomBytes,
-  randomUUID,
-  timingSafeEqual,
-} from "node:crypto";
+import { sha256, hmac256, equalTokens } from "../crypto.server";
+import { getServerEnv } from "../env.server";
 import { atomic, priceSale, sell, saleFingerprint } from "./sales.server";
 import { CommerceError, saleSchema, type SaleInput } from "./rules";
 import type { Tx } from "./ledger.server";
@@ -66,17 +61,15 @@ export interface StorefrontAdapter {
   ): Promise<{ orderNumber: string; totals: { totalCents: number } }>;
 }
 
-// Restarting requires a new review of outstanding quotes. Completed-order retries are durable.
-// Quote signing follows the documented single-instance deployment boundary.
-const quoteSecret = randomBytes(32);
-function signQuote(fingerprint: string, amounts: unknown) {
-  return createHmac("sha256", quoteSecret)
-    .update(JSON.stringify({ fingerprint, amounts }))
-    .digest("hex");
+// A stable, purpose-separated key survives separate Worker isolates and deployments.
+// Rotating the existing server-only Storage secret intentionally invalidates outstanding quotes.
+async function signQuote(fingerprint: string, amounts: unknown) {
+  const secret = getServerEnv().SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) throw new Error("The quote signing secret is not configured.");
+  return hmac256(secret, "bng:commerce-quote:v1:" + JSON.stringify({ fingerprint, amounts }));
 }
-function matchesQuote(token: string | undefined, expected: string) {
-  return Boolean(token && /^[a-f0-9]{64}$/.test(token) &&
-    timingSafeEqual(Buffer.from(token), Buffer.from(expected)));
+async function matchesQuote(token: string | undefined, expected: string) {
+  return Boolean(token && /^[a-f0-9]{64}$/.test(token) && await equalTokens(token, expected));
 }
 function normalizedOrder(input: StorefrontOrder) {
   return {
@@ -106,10 +99,8 @@ function normalizedOrder(input: StorefrontOrder) {
       .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
   };
 }
-export function checkoutFingerprint(input: StorefrontOrder) {
-  return createHash("sha256")
-    .update(JSON.stringify(normalizedOrder(input)))
-    .digest("hex");
+export async function checkoutFingerprint(input: StorefrontOrder) {
+  return sha256(JSON.stringify(normalizedOrder(input)));
 }
 
 async function saleSelection(
@@ -133,7 +124,7 @@ async function saleSelection(
     items.push({ variantId: variant.id, quantity: item.quantity });
   }
   return {
-    requestKey: input.requestKey || randomUUID(),
+    requestKey: input.requestKey || crypto.randomUUID(),
     channel: "online",
     items,
     promoCode: normalized.promoCode,
@@ -144,10 +135,10 @@ async function saleSelection(
     note: `${normalized.paymentMethod === "whish" ? "Whish requested — awaiting manual verification. No online payment collected. " : "Cash on delivery. "}${normalized.deliveryNotes}`,
   };
 }
-function quotation(
+async function quotation(
   input: StorefrontOrder,
   priced: Awaited<ReturnType<typeof priceSale>>,
-): CheckoutQuote {
+): Promise<CheckoutQuote> {
   const normalized = normalizedOrder(input);
   const amounts = {
     subtotalCents: priced.subtotal,
@@ -164,8 +155,9 @@ function quotation(
       netCents: line.net,
     })),
   };
-  const token = signQuote(checkoutFingerprint(input), amounts);
-  return { ...amounts, token, recoveryProof: checkoutFingerprint(input) };
+  const fingerprint = await checkoutFingerprint(input);
+  const token = await signQuote(fingerprint, amounts);
+  return { ...amounts, token, recoveryProof: fingerprint };
 }
 export class QuoteChangedError<T extends SaleQuote = CheckoutQuote> extends CommerceError {
   constructor(public quote: T) {
@@ -184,11 +176,11 @@ export async function quoteStorefrontOrder(tx: Tx, input: StorefrontOrder) {
   const existing = await existingStorefrontOrder(
     tx,
     input.requestKey,
-    checkoutFingerprint(input),
+    await checkoutFingerprint(input),
   );
   if (existing) return orderReply(existing);
   return {
-    quote: quotation(
+    quote: await quotation(
       input,
       await priceSale(tx, await saleSelection(tx, input)),
     ),
@@ -227,7 +219,7 @@ export async function recoverStorefrontOrder(
   return existing ? orderReply(existing) : { recovered: false as const };
 }
 export async function placeStorefrontOrder(tx: Tx, input: StorefrontOrder) {
-  const fingerprint = checkoutFingerprint(input);
+  const fingerprint = await checkoutFingerprint(input);
   const existing = await existingStorefrontOrder(
     tx,
     input.requestKey,
@@ -235,9 +227,9 @@ export async function placeStorefrontOrder(tx: Tx, input: StorefrontOrder) {
   );
   if (existing) return orderReply(existing);
   const selection = await saleSelection(tx, input);
-  const confirm = (current: Awaited<ReturnType<typeof priceSale>>) => {
-    const quote = quotation(input, current);
-    if (!matchesQuote(input.quoteToken, quote.token))
+  const confirm = async (current: Awaited<ReturnType<typeof priceSale>>) => {
+    const quote = await quotation(input, current);
+    if (!(await matchesQuote(input.quoteToken, quote.token)))
       throw new QuoteChangedError(quote);
   };
   const normalized = normalizedOrder(input);
@@ -262,18 +254,18 @@ export async function placeStorefrontOrder(tx: Tx, input: StorefrontOrder) {
   return orderReply(order);
 }
 
-function ownerQuotation(raw: SaleInput, priced: Awaited<ReturnType<typeof priceSale>>): OwnerSaleQuote {
+async function ownerQuotation(raw: SaleInput, priced: Awaited<ReturnType<typeof priceSale>>): Promise<OwnerSaleQuote> {
   const input = saleSchema.parse(raw);
   if (input.channel !== "online") throw new CommerceError("Only online orders use this review.");
   // Payment is selected after reviewing the goods; it cannot change the quoted prices.
-  const fingerprint = saleFingerprint({ ...input, payments: [], cashTendered: 0, note: "" });
+  const fingerprint = await saleFingerprint({ ...input, payments: [], cashTendered: 0, note: "" });
   const amounts = {
     subtotalCents: priced.subtotal, discountCents: priced.subtotal - priced.net,
     shippingCents: priced.shipping, totalCents: priced.total,
     items: priced.lines.map((line) => ({ variantId: line.variantId, name: line.name,
       quantity: line.quantity, unitPriceCents: line.unitPrice, netCents: line.net })),
   };
-  return { ...amounts, token: signQuote(fingerprint, amounts) };
+  return { ...amounts, token: await signQuote(fingerprint, amounts) };
 }
 export async function quoteOwnerSale(tx: Tx, raw: SaleInput) {
   return ownerQuotation(raw, await priceSale(tx, raw));
@@ -281,10 +273,10 @@ export async function quoteOwnerSale(tx: Tx, raw: SaleInput) {
 export async function placeOwnerSale(tx: Tx, raw: SaleInput, token?: string) {
   if (saleSchema.parse(raw).channel !== "online") throw new CommerceError("Only online orders use this review.");
   return sell(tx, raw, {
-    fingerprint: saleFingerprint(raw),
-    confirm: (priced) => {
-      const quote = ownerQuotation(raw, priced);
-      if (!matchesQuote(token, quote.token)) throw new QuoteChangedError(quote);
+    fingerprint: await saleFingerprint(raw),
+    confirm: async (priced) => {
+      const quote = await ownerQuotation(raw, priced);
+      if (!(await matchesQuote(token, quote.token))) throw new QuoteChangedError(quote);
     },
   });
 }

@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma } from "#prisma";
 import { normalizeVariantCode } from "../../domain/variantCodes";
 import type { Tx } from "./ledger.server";
 import { CommerceError } from "./rules";

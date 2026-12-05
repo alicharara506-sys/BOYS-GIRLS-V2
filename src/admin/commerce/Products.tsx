@@ -1,3 +1,4 @@
+import { prepareImage } from "../prepare-image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Barcode, Plus, Search, Upload } from "lucide-react";
@@ -235,6 +236,9 @@ export function ProductEditor({ data, id }: Props & { id: string }) {
   const awaitingSave = useRef(false);
   const replyAtSubmit = useRef(cmd.data);
   const [detailsConflict, setDetailsConflict] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const preparationInFlight = useRef(false);
+  const [photoError, setPhotoError] = useState("");
   const loadCurrentProduct = useCallback(() => {
     if (!currentProduct) return;
     formRef.current?.reset();
@@ -263,8 +267,9 @@ export function ProductEditor({ data, id }: Props & { id: string }) {
     if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
   }, [preview]);
   if (id !== "new" && !product) return <Empty>Product not found.</Empty>;
-  const save = (event: React.FormEvent<HTMLFormElement>) => {
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (preparationInFlight.current || cmd.busy) return;
     const form = new FormData(event.currentTarget);
     const payload = {
       id: product?.id,
@@ -305,7 +310,15 @@ export function ProductEditor({ data, id }: Props & { id: string }) {
     };
     if (detailsConflict) return;
     replyAtSubmit.current = cmd.data;
-    if (cmd.submit("product", payload, form)) awaitingSave.current = true;
+    setPreparing(true);
+    preparationInFlight.current = true;
+    setPhotoError("");
+    try {
+      const photo = form.get("imageFile");
+      if (photo instanceof File && photo.size) form.set("imageFile", await prepareImage(photo));
+      if (cmd.submit("product", payload, form)) awaitingSave.current = true;
+    } catch (error) { setPhotoError(error instanceof Error ? error.message : "The photo could not be prepared."); }
+    finally { preparationInFlight.current = false; setPreparing(false); }
   };
   return (
     <>
@@ -361,6 +374,7 @@ export function ProductEditor({ data, id }: Props & { id: string }) {
         </div>
       )}
       <Feedback data={cmd.data} />
+      {photoError && <div className="co-alert error" role="alert">{photoError}</div>}
       {detailsConflict && (
         <div className="co-alert warning" role="alert">
           Product details changed while you were editing. Your draft is preserved.
@@ -382,7 +396,7 @@ export function ProductEditor({ data, id }: Props & { id: string }) {
         const target = event.target as HTMLElement;
         if (event.currentTarget.contains(target) && !target.closest(".sg")) dirty.current = true;
       }}>
-        <fieldset disabled={cmd.busy} aria-busy={cmd.busy} style={{ display: "contents" }}>
+        <fieldset disabled={cmd.busy || preparing} aria-busy={cmd.busy || preparing} style={{ display: "contents" }}>
         <div>
           <Panel title="The essentials">
             <div className="co-form co-two">

@@ -11,3 +11,10 @@ playwright-report/
 test-results/
 .DS_Store
 .data/
+.dev.vars*
+!.dev.vars.example
+.wrangler/
+dist-check/
+src/generated/
+.verification/
+worker-configuration.d.ts

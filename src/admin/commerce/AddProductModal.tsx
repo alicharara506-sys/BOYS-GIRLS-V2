@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, ImagePlus, Layers, LoaderCircle, Palette, Plus, Star, Trash2 } from "lucide-react";
 import type { CommerceSnapshot } from "../../server/commerce/queries.server";
+import { prepareImage } from "../prepare-image";
 import { Modal, TokenContext, useCommand } from "./ui";
 import {
   IMAGE_TYPES,
@@ -32,7 +33,8 @@ const uid = () => `c${Date.now().toString(36)}${(counter++).toString(36)}`;
 const newColor = (index: number): ColorCard => ({ key: uid(), name: "", nameAr: "", hex: STARTER_SWATCHES[index % STARTER_SWATCHES.length], photos: [], available: true, sizes: null });
 
 // Sends one photo to /admin/media and reports upload progress.
-function sendPhoto(file: File, token: string, onProgress: (percent: number) => void): Promise<{ url: string; file: string }> {
+async function sendPhoto(source: File, token: string, onProgress: (percent: number) => void): Promise<{ url: string; file: string }> {
+  const file = await prepareImage(source);
   return new Promise((resolve, reject) => {
     const body = new FormData();
     body.set("csrfToken", token);

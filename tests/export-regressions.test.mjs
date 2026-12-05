@@ -1,14 +1,11 @@
-import test from "node:test";
+import { mockDb } from "./test.mjs";
+import test from "./test.mjs";
 import assert from "node:assert/strict";
 import { URL } from "node:url";
-import { tsImport } from "tsx/esm/api";
-const { commerceExport } = await tsImport(
-  "../src/server/commerce/export.server.ts",
-  import.meta.url,
-);
+const { commerceExport } = await import("../src/server/commerce/export.server.ts");
 
 test("CSV export streams all pages and keeps formula-safe cell encoding", async () => {
-  const previous = globalThis.bngSupabasePrisma;
+  const previous = mockDb.client;
   const calls = [];
   const products = Array.from({ length: 501 }, (_, i) => ({
     id: `p${String(i).padStart(6, "0")}`,
@@ -24,7 +21,7 @@ test("CSV export streams all pages and keeps formula-safe cell encoding", async 
     demo: true,
     variants: [],
   }));
-  globalThis.bngSupabasePrisma = {
+  mockDb.client = {
     product: {
       findMany: async (args) => {
         calls.push(args);
@@ -47,7 +44,7 @@ test("CSV export streams all pages and keeps formula-safe cell encoding", async 
     assert.equal(calls[1].cursor.id, "p000499");
     assert.equal(response.headers.get("Cache-Control"), "no-store, private");
   } finally {
-    if (previous) globalThis.bngSupabasePrisma = previous;
-    else delete globalThis.bngSupabasePrisma;
+    if (previous) mockDb.client = previous;
+    else mockDb.client = undefined;
   }
 });

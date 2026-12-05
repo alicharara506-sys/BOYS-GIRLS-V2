@@ -6,7 +6,7 @@ test("Arabic switch persists, server renders RTL, and core shopping remains usab
   await page.getByRole("button", { name: "Switch to Arabic" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "ar");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(page.getByRole("heading", { level: 1, name: "ملابس أطفال وألعاب في لبنان" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "ملابس صغيرة، لفرحة كبيرة." })).toBeVisible();
   await expect(page.locator(".bh-title")).toBeVisible();
   await expect(page.locator(".bh-title")).toContainText("ملابس صغيرة، لفرحة كبيرة.");
   await page.reload();
@@ -14,6 +14,7 @@ test("Arabic switch persists, server renders RTL, and core shopping remains usab
   await page.getByRole("link", { name: "أولاد" }).first().click();
   await expect(page.getByText("الأولاد الصغار")).toBeVisible();
   await page.goto("/product/fleece-bear-overall?lang=ar");
+  await page.locator(".size-options button:not([disabled])").first().click();
   await page.getByRole("button", { name: /أضف إلى السلة/ }).click();
   await page.goto("/checkout?lang=ar");
   await expect(page.getByRole("heading", { name: "إتمام الطلب" })).toBeVisible();

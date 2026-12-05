@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma } from "#prisma";
 import { adminHeaders } from "../admin-auth.server";
 import { campaignAudience } from "./operations.server";
 import { commerceSnapshot } from "./queries.server";

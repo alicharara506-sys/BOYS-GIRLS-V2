@@ -2,7 +2,7 @@ name: Verify storefront
 
 on:
   push:
-    branches: [launch-ready, website-cleanup]
+    branches: [launch-ready, website-cleanup, cloudflare-migration]
   pull_request:
 
 jobs:
@@ -18,4 +18,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm test
       - run: npm run build
+      - name: Bundle Worker without uploading
+        run: npx wrangler deploy --dry-run --outdir dist-check
+      - name: Report gzip size
+        run: node scripts/worker-size.mjs dist-check

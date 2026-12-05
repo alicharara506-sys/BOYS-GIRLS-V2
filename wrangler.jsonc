@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "boys-and-girlz",
+  "main": "workers/app.ts",
+  "compatibility_date": "2026-12-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./build/client" },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "<HYPERDRIVE_ID>",
+      // Offline placeholder only. Override with the local connection variable in .dev.vars.
+      "localConnectionString": "postgresql://fixture:fixture@127.0.0.1:54322/postgres"
+    }
+  ],
+  "vars": { "NODE_ENV": "production" },
+  "durable_objects": {
+    "bindings": [{ "name": "REQUEST_LIMITER", "class_name": "AttemptRateLimiter" }]
+  },
+  "migrations": [{ "tag": "rate-limiter-v1", "new_sqlite_classes": ["AttemptRateLimiter"] }],
+  "observability": { "enabled": true },
+  "upload_source_maps": true
+}

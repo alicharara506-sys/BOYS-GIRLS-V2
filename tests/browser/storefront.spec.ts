@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 async function expectHomeHero(page: Page) {
-  await expect(page.getByRole("heading", { level: 1, name: "Kids Clothes, Baby Essentials & Toys" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Little clothes, for big smiles." })).toBeVisible();
   await expect(page.locator(".bh-title")).toBeVisible();
   await expect(page.locator(".bh-title")).toContainText("Little clothes, for big smiles.");
 }
@@ -44,6 +44,7 @@ test("quick shop adds an item and keeps the bag after refresh", async ({ page })
   await page.goto("/");
   await expectHomeHero(page);
   await page.locator(".product-card").first().getByRole("button", { name: "Quick add" }).click();
+  await page.locator(".product-card").first().locator(".pc-chips button").first().click();
   await page.locator(".product-card").first().getByRole("button", { name: "Add to bag" }).click();
   await expect(page.getByRole("button", { name: "Shopping bag, 1 items" })).toBeVisible();
   await page.reload();
@@ -62,6 +63,7 @@ test("reduced motion keeps shopping available without a blocking loader", async 
 test("checkout offers Cash on Delivery and never confirms an unconfigured order", async ({ page }) => {
   await page.goto("/");
   await page.locator(".product-card").first().getByRole("button", { name: "Quick add" }).click();
+  await page.locator(".product-card").first().locator(".pc-chips button").first().click();
   await page.locator(".product-card").first().getByRole("button", { name: "Add to bag" }).click();
   await page.goto("/checkout");
   await expect(page.getByRole("heading", { name: "Checkout" })).toBeVisible();

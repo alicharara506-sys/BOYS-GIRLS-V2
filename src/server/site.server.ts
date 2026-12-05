@@ -1,15 +1,16 @@
+import { getRequestScope } from "./env.server";
 import { db } from "./commerce/db.server";
 import { settings } from "./commerce/sales.server";
 import { DEFAULT_DELIVERY, deliveryRuleFromSettings, type DeliveryRule } from "../domain/delivery";
 import { DEFAULT_MENU, parseMenu, type SiteCategory, type SiteMenu } from "../domain/menu";
 
 // What every storefront page needs from the admin: the delivery rule, the menu and the product
-// categories. Read at most once a minute; an admin save clears it at once (routes/admin.tsx).
+// categories. Reuse completed data within this request; each new request reads current settings.
 export type SiteConfig = { delivery: DeliveryRule; menu: SiteMenu; categories: SiteCategory[] };
 
-let cache: { config: SiteConfig; at: number } | null = null;
+
 export function clearSiteCache() {
-  cache = null;
+  getRequestScope().resources.delete("site");
 }
 
 export async function siteCategories(): Promise<SiteCategory[]> {
@@ -20,7 +21,9 @@ export async function siteCategories(): Promise<SiteCategory[]> {
 }
 
 export async function storefrontSite(): Promise<SiteConfig> {
-  if (cache && Date.now() - cache.at < 60_000) return cache.config;
+  const resources = getRequestScope().resources;
+  const cached = resources.get("site") as SiteConfig | undefined;
+  if (cached) return cached;
   try {
     const [shop, menuRecord, categories] = await Promise.all([
       settings(),
@@ -32,9 +35,9 @@ export async function storefrontSite(): Promise<SiteConfig> {
       menu: parseMenu(menuRecord?.value, categories.map((c) => c.id)),
       categories,
     };
-    cache = { config, at: Date.now() };
+    resources.set("site", config);
     return config;
   } catch {
-    return cache?.config || { delivery: DEFAULT_DELIVERY, menu: DEFAULT_MENU, categories: [] };
+    return { delivery: DEFAULT_DELIVERY, menu: DEFAULT_MENU, categories: [] };
   }
 }

@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
+import { randomHex, equalTokens } from "./crypto.server";
 import {
   createServerClient,
   parseCookieHeader,
@@ -7,7 +7,7 @@ import {
 import { redirect } from "react-router";
 import { supabaseConfig } from "./supabase.server";
 import { readFormBody } from "./request-body.server";
-import { AttemptLimiter } from "../../scripts/request-security.mjs";
+import { reserveAttempts } from "./rate-limit.server";
 export const adminHeaders = {
   "Cache-Control": "no-store, private",
   "X-Robots-Tag": "noindex, nofollow, noarchive",
@@ -15,9 +15,6 @@ export const adminHeaders = {
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "same-origin",
 };
-// Single-process deployment: concurrent attempts reserve capacity before contacting Auth.
-// A shared edge limiter is required before replicas; see docs/operations.md.
-const failures = new AttemptLimiter();
 function clientAddress(request: Request) {
   return request.headers.get("x-bng-client-address") || "local";
 }
@@ -57,7 +54,7 @@ function csrf(request: Request) {
     )?.value || ""
   );
 }
-export function verifyAdminPost(request: Request, form: FormData) {
+export async function verifyAdminPost(request: Request, form: FormData) {
   const url = new URL(request.url);
   const received = String(form.get("csrfToken") || "");
   const expected = csrf(request);
@@ -66,10 +63,7 @@ export function verifyAdminPost(request: Request, form: FormData) {
     request.headers.get("Origin") !== url.origin ||
     !expected ||
     !received ||
-    !timingSafeEqual(
-      createHash("sha256").update(received).digest(),
-      createHash("sha256").update(expected).digest(),
-    )
+    !(await equalTokens(received, expected))
   )
     throw new Response(
       "The sign-in page expired or the request could not be verified. Reload and try again.",
@@ -90,7 +84,7 @@ async function owner(client: ReturnType<typeof context>["client"]) {
   return allowed.data ? user : null;
 }
 export async function getLoginState(request: Request) {
-  const token = csrf(request) || randomBytes(32).toString("hex");
+  const token = csrf(request) || randomHex();
   let state;
   try {
     state = context(request);
@@ -132,18 +126,18 @@ export async function requireAdmin(request: Request) {
   };
 }
 export async function requireAdminMutation(request: Request, form: FormData) {
-  verifyAdminPost(request, form);
+  await verifyAdminPost(request, form);
   return requireAdmin(request);
 }
 export async function loginAdmin(request: Request, form: FormData) {
-  verifyAdminPost(request, form);
+  await verifyAdminPost(request, form);
   const state = context(request);
   const email = String(form.get("email") || "")
     .trim()
     .toLowerCase();
   const emailKey = `email:${email}`;
   const addressKey = `ip:${clientAddress(request)}`;
-  const finish = failures.reserve([
+  const finish = await reserveAttempts("login", [
     { key: emailKey, limit: 5 },
     { key: addressKey, limit: 20 },
   ]);
@@ -169,15 +163,14 @@ export async function loginAdmin(request: Request, form: FormData) {
       );
     }
     failed = false;
-    failures.clearFailures(emailKey);
     return redirect("/admin", { status: 303, headers: state.headers });
   } finally {
-    finish(failed);
+    await finish(failed, emailKey);
   }
 }
 export async function logoutAdmin(request: Request) {
   const form = await readFormBody(request, 16 * 1024);
-  verifyAdminPost(request, form);
+  await verifyAdminPost(request, form);
   const state = context(request);
   await state.client.auth.signOut();
   return redirect("/admin/login", { status: 303, headers: state.headers });

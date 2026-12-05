@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db } from "./db.server";
 import { cents, CommerceError, requiredText, text, saleSchema } from "./rules";
@@ -255,7 +254,7 @@ export async function saveCommerceProduct(raw: unknown) {
         );
         if (old) existingIds.push(old.id);
         else {
-          const code = `BG${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+          const code = `BG${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
           additions.push({
             productId: product.id,
             size,
@@ -773,7 +772,7 @@ export async function runCommand(intent: string, raw: unknown) {
     return atomic(async (tx) => {
       const gift = await tx.giftCard.create({
         data: {
-          code: `BG-${randomUUID().slice(0, 8).toUpperCase()}`,
+          code: `BG-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
           issued: input.amount,
           balance: input.amount,
         },
@@ -874,7 +873,7 @@ export async function runCommand(intent: string, raw: unknown) {
   }
   if (intent === "create-category") {
     const input = z.object({ name: requiredText, shopId: id }).parse(raw);
-    const slug = slugify(input.name) || `category-${randomUUID().slice(0, 8)}`;
+    const slug = slugify(input.name) || `category-${crypto.randomUUID().slice(0, 8)}`;
     if (
       RESERVED_SLUGS.has(slug) ||
       (await db.category.findFirst({ where: { slug } }))

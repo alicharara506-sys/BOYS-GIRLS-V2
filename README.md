@@ -5,6 +5,10 @@ Developer handoff · 26 November 2026
 
 Boys & Girlz is a bilingual English/Arabic children's storefront and a single-owner retail system. The storefront, inventory, POS, online checkout, returns, and financial reporting use one Supabase PostgreSQL database. React 19, TypeScript, and React Router 7 provide the server-rendered interface. Node.js 24 and Express 5 serve the application. Prisma 7 handles transactional writes. Supabase provides Auth, Storage, row-level security, and Realtime catalog updates.
 
+## Cloudflare migration draft
+
+The `cloudflare-migration` branch builds a Cloudflare Worker with static assets and also retains a separate Node build for Render. See [the migration and owner setup guide](docs/cloudflare-migration.md) for `.dev.vars`, Hyperdrive, verification, and cutover instructions. No deployment is performed by the verification commands.
+
 ## Run the full app locally
 
 Install **Node.js 24** with npm and start **Docker Desktop** or a compatible Docker engine. Extract the ZIP and open a terminal in the folder containing `package.json`. The first setup downloads the Supabase containers.
@@ -36,10 +40,11 @@ npm start
 ```sh
 npm run typecheck
 npm run lint
+npm test
 npm run build
 ```
 
-The build regenerates Prisma and Router types, checks TypeScript, and creates the client and server bundles. CI runs these source checks on Node.js 24. The earlier automated test suites were removed during the 24 November cleanup. Their results and the later barcode verification are recorded in the separate handoff PDF.
+The build regenerates Prisma and Router types, checks TypeScript, and produces the Worker and retained Node artifacts. CI also runs unit/regression tests and a credential-free Worker dry run. `npm run test:worker` checks both hosts against a disposable loopback-only PostgreSQL/Auth/Storage fixture; `npm run test:e2e` runs the browser suite.
 
 For a local acceptance check, create a product with two variants, apply an in-store discount, and open **Inventory → Print labels**. Print the matching label. In **Point of sale**, scan it with the camera or enter its SKU or barcode in the search field and press Enter. Check the variant and price, complete the sample sale, and compare the receipt and stock movement. The camera needs HTTPS or localhost and camera permission. A held label counts once. Remove it briefly before scanning another unit. **Review barcodes** links to variants skipped because their barcode is invalid or shared.
 
@@ -51,7 +56,7 @@ For a local acceptance check, create a product with two variants, apply an in-st
 4. Supply the canonical HTTPS origin in `VITE_PUBLIC_SITE_URL` before building. Use `VITE_CATALOG_VERIFIED=true` only after catalog approval. Variables prefixed with `VITE_` are public. Keep database credentials and service-role keys in server settings.
 5. Install the development and optional dependencies during the build stage, run `npm run build`, and launch with `npm run start:production`. Set `NODE_ENV=production`, `BNG_LOCAL_SUPABASE=false`, the required `HOST` and `PORT`, and the real proxy IPs or CIDRs in `TRUST_PROXY`. Match the configured branch to the receiving repository's release branch.
 
-The health endpoints are `/health/live` for the process and `/health/ready` for database readiness. The current quote signer and request limits assume a single app instance. Confirm the production proxy, HTTPS cookies, owner and public data access, Storage, persistent edge rate limits, backup restoration, and rollback before public release.
+The health endpoints are `/health/live` for the process and `/health/ready` for database readiness. Quotes use a stable server-only signing key. The retained Node request limiter assumes a single app instance; the Worker uses a shared Durable Object. Confirm the production proxy, HTTPS cookies, owner and public data access, Storage, persistent edge rate limits, backup restoration, and rollback before public release.
 
 ## Retail behavior to preserve
 

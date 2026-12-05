@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "#prisma";
 import { CommerceError } from "./rules";
 export type Tx = Prisma.TransactionClient;
 export const accounts = [

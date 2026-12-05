@@ -1,3 +1,4 @@
+import { getServerEnv } from "../server/env.server";
 import {
   data,
   isRouteErrorResponse,
@@ -60,7 +61,8 @@ export const headers: Route.HeadersFunction = ({
     for (const cookie of source.getSetCookie()) h.append("Set-Cookie", cookie);
   return h;
 };
-export async function loader({ request }: Route.LoaderArgs) {
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const env = getServerEnv(context);
   const url = new URL(request.url);
   const path = routePathname(url.pathname).replace(/\/+$/, "");
   if (path.toLowerCase() === "/admin/login") {
@@ -73,9 +75,9 @@ export async function loader({ request }: Route.LoaderArgs) {
         headers: undefined,
         // Prefills the email on a local copy only; the live sign-in page never shows it.
         localEmail:
-          process.env.NODE_ENV === "production"
+          env.NODE_ENV === "production"
             ? ""
-            : process.env.BNG_ADMIN_EMAIL || "",
+            : env.BNG_ADMIN_EMAIL || "",
       },
       { headers: state.headers },
     );

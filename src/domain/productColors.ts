@@ -39,7 +39,7 @@ export const HEX = /^#[0-9a-f]{6}$/;
 export const MAX_COLORS = 20;
 export const MAX_IMAGES_PER_COLOR = 12;
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-// Upload limit per photo. The server then compresses it (see server/image.server.ts).
+// Source limit per photo. The browser prepares WebP before upload.
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
 export function isLocalProductImageUrl(url: string): boolean {

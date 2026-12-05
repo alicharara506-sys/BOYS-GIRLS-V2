@@ -1,4 +1,4 @@
-import test from "node:test";
+import test from "./test.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import process from "node:process";
@@ -79,7 +79,7 @@ async function probe(trustedProxy, run) {
   app.use(helmet({ contentSecurityPolicy: false, xFrameOptions: false }));
   const reply = async ({ request }) => {
     if (request.method === "POST")
-      verifyAdminPost(request, await readFormBody(request, 16384));
+      await verifyAdminPost(request, await readFormBody(request, 16384));
     const state = await getLoginState(request);
     return Response.json(
       {

@@ -3,6 +3,11 @@ import { accounts, journal } from "../src/server/commerce/ledger.server";
 import { defaults } from "../src/server/commerce/rules";
 import { sell } from "../src/server/commerce/sales.server";
 
+import process from "node:process";
+import { runNodeRequest } from "../src/server/env.server";
+import { supabaseDatabaseConfig } from "../scripts/supabase-connection.mjs";
+
+await runNodeRequest({ ...process.env, NODE_DATABASE_OPTIONS: supabaseDatabaseConfig() }, async () => {
 if (await db.setting.findUnique({ where: { key: "seed-v1" } }))
   console.log("Demo data already exists; kept all records.");
 else
@@ -252,4 +257,4 @@ else
     },
     { timeout: 120000 },
   );
-await db.$disconnect();
+});

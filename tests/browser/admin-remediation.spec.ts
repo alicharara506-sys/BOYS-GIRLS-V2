@@ -5,7 +5,7 @@ const photo = {
   name: "fixture.png",
   mimeType: "image/png",
   buffer: Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII=",
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
     "base64",
   ),
 };
@@ -68,7 +68,7 @@ test("multipart product saves guard immediate repeated submits and preserve the 
   const command = await page.evaluate(() => window.__adminCommands[0]);
   expect(command.intent).toBe("product");
   expect(command.contentType).toContain("multipart/form-data");
-  expect(command.fileName).toBe("fixture.png");
+  expect(command.fileName).toBe("fixture.webp");
   expect(command.payload.name).toBe("Guarded product");
   await page.getByRole("button", { name: "Save product", exact: true }).click();
   await expect.poll(() => commandCount(page)).toBe(2);

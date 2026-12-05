@@ -1,13 +1,11 @@
-import { randomUUID } from "node:crypto";
 import { storageSupabase } from "./supabase.server";
-import { compressImage } from "./image.server";
+import { imageHeader, MAX_STORED_BYTES, MAX_PHOTO_SIDE } from "../domain/image";
 import { readFormBody } from "./request-body.server";
 import { routePathname } from "../domain/routePathname.mjs";
 
-// Photos straight from a phone camera are often 5–12 MB; they're accepted up to 15 MB and then
-// compressed, so what is stored stays well under the storage bucket's 5 MB limit.
-const MAX_UPLOAD = 15 * 1024 * 1024;
-const MAX_STORED = 5 * 1024 * 1024;
+// The browser accepts camera originals up to 15 MB and sends prepared bytes below
+// the bucket limit. Enforce the smaller limit again before buffering or storing.
+const MAX_UPLOAD = MAX_STORED_BYTES;
 export const mediaFilename =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpg|webp|gif)$/;
 
@@ -29,52 +27,27 @@ export async function saveAdminImage(
 ): Promise<{ url: string; file: string } | null> {
   if (!file || typeof file === "string" || file.size === 0) return null;
   if (file.size > MAX_UPLOAD)
-    throw new Error("Images must be 15 MB or smaller.");
-  const original = Buffer.from(await file.arrayBuffer());
-  let extension = "";
-  if (
-    original
-      .subarray(0, 8)
-      .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-  )
-    extension = "png";
-  else if (original[0] === 255 && original[1] === 216 && original[2] === 255)
-    extension = "jpg";
-  else if (
-    original.toString("ascii", 0, 4) === "RIFF" &&
-    original.toString("ascii", 8, 12) === "WEBP"
-  )
-    extension = "webp";
-  else if (["GIF87a", "GIF89a"].includes(original.toString("ascii", 0, 6)))
-    extension = "gif";
-  if (!extension)
-    throw new Error("Choose a valid JPG, PNG, WebP or GIF image.");
-  // Every photo is resized and saved as a light WebP before it's stored (see image.server.ts).
-  let compressed;
-  try {
-    compressed = await compressImage(original, {
-      animated: extension === "gif",
-    });
-  } catch (error) {
-    if (error instanceof Error && /pixel limit/i.test(error.message))
-      throw new Error(
-        "This photo is too big to process (over 120 megapixels). Take it in a lower resolution or resize it first.",
-      );
-    throw new Error(
-      "This image couldn't be read. Try another photo, or save it again as JPG.",
-    );
+    throw new Error("Uploaded images must be smaller than 5 MB. Animated GIFs are uploaded unchanged.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const { extension, width, height } = imageHeader(bytes);
+  if (extension !== "webp" && extension !== "gif")
+    throw new Error("Prepare this photo in the admin editor before uploading it.");
+  if (extension !== "gif" && Math.max(width, height) > MAX_PHOTO_SIDE)
+    throw new Error("Prepare this photo in the admin editor first (maximum 1600 px).");
+  if (extension === "webp") {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (let offset = 12; offset + 8 <= bytes.length;) {
+      const kind = String.fromCharCode(...bytes.subarray(offset, offset + 4));
+      if (["EXIF", "XMP ", "ANIM", "ANMF"].includes(kind))
+        throw new Error("Prepare this photo in the admin editor to remove hidden metadata.");
+      const length = view.getUint32(offset + 4, true);
+      offset += 8 + length + (length & 1);
+    }
   }
-  // Only decoded/re-encoded bytes may be stored, including an already-optimized WebP.
-  const bytes = compressed.bytes;
-  extension = compressed.extension;
-  if (bytes.length > MAX_STORED)
-    throw new Error(
-      "This image is still too large after compressing. Try a smaller photo.",
-    );
-  const filename = `${randomUUID()}.${extension}`;
+  const filename = `${crypto.randomUUID()}.${extension}`;
   const bucket = storageSupabase().storage.from("product-images");
   const { error } = await bucket.upload(filename, bytes, {
-    contentType: extension === "jpg" ? "image/jpeg" : `image/${extension}`,
+    contentType: `image/${extension}`,
     upsert: false,
   });
   if (error) throw new Error("Image upload failed.");

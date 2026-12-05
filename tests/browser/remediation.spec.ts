@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 async function addProduct(page: Page) {
   await page.goto("/product/fleece-bear-overall");
+  await page.locator(".size-options button:not([disabled])").first().click();
   await page.getByRole("button", { name: /Add to bag —/ }).click();
   await expect(page.getByRole("button", { name: "Shopping bag, 1 items" })).toBeVisible();
 }
@@ -99,6 +100,8 @@ test("mobile filter labels use unique IDs and native button selection semantics"
     return ids.filter((id, index) => ids.indexOf(id) !== index);
   });
   expect(duplicates).toEqual([]);
+  const initialSizeToggle = page.locator(".filter-sheet").getByRole("button", { name: "Size", exact: true });
+  if (await initialSizeToggle.getAttribute("aria-expanded") === "false") await initialSizeToggle.click();
   const sizes = page.locator(".filter-sheet").getByRole("group", { name: "Filter by size" });
   await sizes.getByRole("button", { name: "3–6 Months", exact: true }).click();
   await expect(sizes.getByRole("button", { name: "3–6 Months", exact: true })).toHaveAttribute("aria-pressed", "true");

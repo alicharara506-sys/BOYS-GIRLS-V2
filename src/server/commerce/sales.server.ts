@@ -1,8 +1,8 @@
 import { finalPrice } from "../../domain/pricing";
 import { deliveryFeeCents } from "../../domain/delivery";
-import { createHash, randomInt } from "node:crypto";
-import { setTimeout as delay } from "node:timers/promises";
-import { Prisma, type Customer } from "@prisma/client";
+import { sha256 } from "../crypto.server";
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+import { Prisma, type Customer } from "#prisma";
 import { db } from "./db.server";
 import {
   allocate,
@@ -36,7 +36,7 @@ export async function atomic<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
       ) {
         // Give competing writers time to commit before opening a fresh snapshot.
         // Bounded jitter prevents repeated immediate retries from colliding again.
-        await delay(25 * 2 ** attempt + randomInt(0, 26));
+        await delay(25 * 2 ** attempt + Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 0x100000000 * 26));
         continue;
       }
       throw error;
@@ -224,10 +224,8 @@ export async function priceSale(tx: Tx, raw: SaleInput) {
   };
 }
 
-export function saleFingerprint(raw: SaleInput) {
-  return createHash("sha256")
-    .update(JSON.stringify(saleSchema.parse(raw)))
-    .digest("hex");
+export async function saleFingerprint(raw: SaleInput) {
+  return sha256(JSON.stringify(saleSchema.parse(raw)));
 }
 
 export async function sell(
@@ -235,12 +233,12 @@ export async function sell(
   raw: SaleInput,
   context?: {
     fingerprint: string;
-    confirm: (priced: Awaited<ReturnType<typeof priceSale>>) => void;
+    confirm: (priced: Awaited<ReturnType<typeof priceSale>>) => void | Promise<void>;
     resolveCustomer?: () => Promise<Customer>;
   },
 ) {
   const parsed = saleSchema.parse(raw);
-  const fingerprint = context?.fingerprint || saleFingerprint(raw);
+  const fingerprint = context?.fingerprint || await saleFingerprint(raw);
   const existing = await tx.order.findUnique({
     where: { requestKey: parsed.requestKey },
     include: fullOrder,
@@ -254,7 +252,7 @@ export async function sell(
     return existing;
   }
   const priced = await priceSale(tx, parsed);
-  context?.confirm(priced);
+  await context?.confirm(priced);
   const {
     input,
     config,

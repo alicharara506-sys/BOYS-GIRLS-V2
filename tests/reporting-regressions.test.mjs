@@ -159,7 +159,9 @@ function queriesFixture({
     },
   ).outputText;
   const module = { exports: {} };
+  const scope = { resources: new Map() };
   const mocks = {
+    "../env.server": { getRequestScope: () => scope, getServerEnv: () => ({ SUPABASE_URL: "http://fixture.local" }) },
     "../supabase.server": { publicSupabase: supabase },
     "./db.server": { db },
     "./sales.server": { fullOrder: {}, settings: async () => ({}) },
@@ -412,7 +414,7 @@ test("legacy colors map exact active stocked size intersections and disabled own
   assert.equal(canAddToCart(legacy, "M", "Purple"), false);
   assert.equal(canAddToCart(disabled, "S", "Purple"), false);
 });
-test("catalog caches one entry by authoritative database revision and coalesces concurrent reads", async () => {
+test("catalog shares reads within one request and refreshes after explicit invalidation", async () => {
   const fixture = queriesFixture({ products: [product()] });
   await Promise.all([
     fixture.queries.storefrontCatalog(),
@@ -420,7 +422,7 @@ test("catalog caches one entry by authoritative database revision and coalesces 
   ]);
   await fixture.queries.storefrontCatalog();
   assert.equal(fixture.calls.filter((c) => c.products).length, 1);
-  fixture.setRevision("r2");
+  fixture.queries.clearCatalogCache();
   await fixture.queries.storefrontCatalog();
   assert.equal(fixture.calls.filter((c) => c.products).length, 2);
 });
@@ -865,7 +867,7 @@ test("catalog pages retain each original product once when earlier rows change b
     assert.equal(catalog.products.length, 1001);
     assert.equal(new Set(catalog.products.map((row) => row.id)).size, 1001);
     assert.ok(catalog.products.some((row) => row.id === "product-1000"));
-    fixture.setRevision("r2");
+    fixture.queries.clearCatalogCache();
     const refreshed = await fixture.queries.storefrontCatalog();
     assert.equal(refreshed.products.length, change === "insert" ? 1002 : 1000);
     assert.equal(refreshed.products.some((row) => row.id === "later-insert"), change === "insert");

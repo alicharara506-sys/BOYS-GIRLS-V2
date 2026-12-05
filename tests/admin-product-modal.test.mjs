@@ -84,6 +84,7 @@ function fixture({ editing = true, colors = 1, savedPhotos = [], remove = async 
         if (!previous || deps.some((dep, i) => dep !== previous.deps[i])) effects[slot] = { callback, deps, pending: true, cleanup: previous?.cleanup };
       },
     } : name === "./ui" ? { Modal: ({ children }) => children, TokenContext: {}, useCommand: () => command }
+      : name === "../prepare-image" ? { prepareImage: async (file) => file }
       : name === "../../domain/productColors" ? domainModule.exports : require(name),
   });
   const render = () => {
@@ -120,7 +121,8 @@ for (const failure of ["http", "network", "invalid-json"]) {
     } });
     let tree = f.openColors();
     colorEditors(tree)[0].props.onPhotos([upload]);
-    f.requests[0].complete();
+    await flush();
+  f.requests[0].complete();
     await flush();
     tree = f.render();
     const remove = tree.find((node) => node.props?.["aria-label"] === "Remove photo 1");
@@ -149,6 +151,7 @@ test("removing a pending photo waits for its filename before deleting it", async
   await flush();
   assert.equal(f.removals.length, 0);
   assert.equal(colorEditors(f.render())[0].props.color.photos.length, 1);
+  await flush();
   f.requests[0].complete("pending.webp");
   await removing;
   assert.deepEqual(f.removals, ["pending.webp"]);
@@ -166,6 +169,7 @@ test("cancel waits for a pending upload and successful storage cleanup", async (
   assert.equal(f.closed(), 0);
   assert.equal(f.removals.length, 0);
   assert.equal(f.render().find((node) => node.type === "fieldset").props.disabled, true);
+  await flush();
   f.requests[0].complete("closing.webp");
   await flush();
   assert.deepEqual(f.removals, ["closing.webp"]);
@@ -180,6 +184,7 @@ test("failed cancel cleanup retains the modal and accepts safe server retention 
   const f = fixture({ remove: async () => ({ ok: !fail, json: async () => fail ? { error: "Storage busy" } : { removed: false } }) });
   let tree = f.openColors();
   colorEditors(tree)[0].props.onPhotos([upload]);
+  await flush();
   f.requests[0].complete("retained.webp");
   await flush();
   await button(f.render(), "Cancel").props.onClick();
@@ -210,6 +215,7 @@ test("a late upload after forced unmount cleans the returned storage filename", 
   colorEditors(tree)[0].props.onPhotos([upload]);
   f.render();
   f.unmount();
+  await flush();
   f.requests[0].complete("late.webp");
   await flush();
   assert.deepEqual(f.removals, ["late.webp"]);
@@ -223,6 +229,7 @@ test("forced unmount cleanup reports storage failures", async () => {
   colorEditors(tree)[0].props.onPhotos([upload]);
   f.render();
   f.unmount();
+  await flush();
   f.requests[0].complete("failed-late.webp");
   await flush();
   assert.deepEqual(f.removals, ["failed-late.webp"]);
@@ -235,6 +242,7 @@ test("switching to one color retains multiple mode until extra photos are remove
   const f = fixture({ colors: 2, remove: async () => ({ ok: !fail, json: async () => fail ? { error: "Storage unavailable" } : { removed: true } }) });
   let tree = f.openColors();
   colorEditors(tree)[1].props.onPhotos([upload]);
+  await flush();
   f.requests[0].complete("blue.webp");
   await flush();
   button(f.render(), "Back").props.onClick();
@@ -257,6 +265,7 @@ test("successful product save retains the uploaded photos on unmount", async () 
   const f = fixture();
   let tree = f.openColors();
   colorEditors(tree)[0].props.onPhotos([upload]);
+  await flush();
   f.requests[0].complete("saved.webp");
   await flush();
   button(f.render(), "Next").props.onClick();

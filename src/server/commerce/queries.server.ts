@@ -1,4 +1,5 @@
-import { Prisma } from "@prisma/client";
+import { getRequestScope, getServerEnv } from "../env.server";
+import { Prisma } from "#prisma";
 import { publicSupabase } from "../supabase.server";
 import { finalPrice } from "../../domain/pricing";
 import { financials } from "../../domain/financials";
@@ -787,43 +788,28 @@ async function loadStorefrontCatalog() {
 }
 
 type StorefrontCatalog = Awaited<ReturnType<typeof loadStorefrontCatalog>>;
-let catalogCache: {
-  revision: string;
-  at: number;
-  value: StorefrontCatalog;
-} | null = null;
-let catalogInFlight: Promise<StorefrontCatalog> | null = null;
+let catalogCache: { project: string; revision: string; at: number; value: StorefrontCatalog } | null = null;
 export function clearCatalogCache() {
   catalogCache = null;
+  getRequestScope().resources.delete("catalog");
 }
-// One bounded entry per process. Every new read checks the database change revision;
-// simultaneous root/category/SEO reads share a request. A 60-second maximum age also
-// refreshes unchanged revisions. Failed revision checks never serve cached products.
+async function currentCatalog(): Promise<StorefrontCatalog> {
+  const revision = await publicSupabase().from("catalog_revision").select("updated_at").eq("id", 1).single();
+  const key = !revision.error && revision.data ? String(revision.data.updated_at) : null;
+  const project = getServerEnv().SUPABASE_URL || "";
+  if (key && catalogCache?.project === project && catalogCache.revision === key && Date.now() - catalogCache.at < 60000) return catalogCache.value;
+  const value = await loadStorefrontCatalog();
+  // Completed public data is safe to reuse. Never retain an in-flight fetch or pool.
+  if (key) catalogCache = { project, revision: key, at: Date.now(), value };
+  return value;
+}
+// Share only within one request. Pending fetches cannot cross Worker invocations.
 export async function storefrontCatalog(): Promise<StorefrontCatalog> {
-  if (catalogInFlight) return catalogInFlight;
-  catalogInFlight = (async () => {
-    const revision = await publicSupabase()
-      .from("catalog_revision")
-      .select("updated_at")
-      .eq("id", 1)
-      .single();
-    const key =
-      !revision.error && revision.data
-        ? String(revision.data.updated_at)
-        : null;
-    if (
-      key &&
-      catalogCache?.revision === key &&
-      Date.now() - catalogCache.at < 60_000
-    )
-      return catalogCache.value;
-    const value = await loadStorefrontCatalog();
-    if (key) catalogCache = { revision: key, at: Date.now(), value };
-    return value;
-  })();
-  try {
-    return await catalogInFlight;
-  } finally {
-    catalogInFlight = null;
+  const resources = getRequestScope().resources;
+  let pending = resources.get("catalog") as Promise<StorefrontCatalog> | undefined;
+  if (!pending) {
+    pending = currentCatalog();
+    resources.set("catalog", pending);
   }
+  return pending;
 }

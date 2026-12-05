@@ -1,17 +1,11 @@
-import test from "node:test";
+import { mockDb } from "./test.mjs";
+import test from "./test.mjs";
 import assert from "node:assert/strict";
-import { tsImport } from "tsx/esm/api";
 import { commerceFixture, checkoutInput } from "./helpers/commerce-fixture.mjs";
-const { priceSale, sell, transitionOnlineOrder, returnItems } = await tsImport(
-  "../src/server/commerce/sales.server.ts",
-  import.meta.url,
-);
+const { priceSale, sell, transitionOnlineOrder, returnItems } = await import("../src/server/commerce/sales.server.ts");
 const { quoteStorefrontOrder, placeStorefrontOrder, QuoteChangedError } =
-  await tsImport("../src/server/commerce/adapters.server.ts", import.meta.url);
-const { saveStockCounts, runCommand } = await tsImport(
-  "../src/server/commerce/operations.server.ts",
-  import.meta.url,
-);
+  await import("../src/server/commerce/adapters.server.ts");
+const { saveStockCounts, runCommand } = await import("../src/server/commerce/operations.server.ts");
 const orderInput = {
   requestKey: "test-pos-sale",
   items: [{ variantId: "v1", quantity: 2 }],
@@ -33,44 +27,13 @@ for (const [price, shipping] of [
     assert.equal(f.state.variant.stock, 5);
   });
 }
-test("promo crossing free-delivery threshold is explicitly quoted before placement", async () => {
+test("promo that makes delivery payable and increases the total is rejected without writes", async () => {
   const f = commerceFixture({ price: 9900 });
-  f.state.promo = {
-    code: "ONE",
-    active: true,
-    minimum: 0,
-    amount: 100,
-    kind: "fixed",
-    limit: 0,
-    used: 0,
-  };
-  const input = checkoutInput({ promoCode: "ONE" });
-  const { quote } = await quoteStorefrontOrder(f.tx, input);
-  assert.deepEqual(
-    [
-      quote.subtotalCents,
-      quote.discountCents,
-      quote.shippingCents,
-      quote.totalCents,
-    ],
-    [9900, 100, 500, 10300],
-  );
+  f.state.promo = { code: "ONE", active: true, minimum: 0, amount: 100, kind: "fixed", limit: 0, used: 0 };
+  await assert.rejects(() => quoteStorefrontOrder(f.tx, checkoutInput({ promoCode: "ONE" })), /increase your total/);
   assert.equal(f.state.promo.used, 0);
-  await assert.rejects(
-    () => f.transaction((tx) => placeStorefrontOrder(tx, input)),
-    QuoteChangedError,
-  );
+  assert.equal(f.state.variant.stock, 5);
   assert.equal(f.state.calls.customerWrites, 0);
-  const reply = await f.transaction((tx) =>
-    placeStorefrontOrder(tx, {
-      ...input,
-      quoteToken: quote.token,
-      totalCents: 1,
-    }),
-  );
-  assert.equal(reply.totals.totalCents, 10300);
-  assert.equal(f.state.promo.used, 1);
-  assert.equal(f.state.variant.stock, 4);
 });
 for (const change of ["price", "shipping", "promo"]) {
   test(`a ${change} change requires a new review and makes no writes`, async () => {
@@ -337,10 +300,7 @@ test("quote and opaque-proof recovery survive catalog archival and empty bag aft
   f.state.product.archived = true;
   f.state.variant.stock = 0;
   assert.deepEqual(await quoteStorefrontOrder(f.tx, input), first);
-  const { recoverStorefrontOrder } = await tsImport(
-    "../src/server/commerce/adapters.server.ts",
-    import.meta.url,
-  );
+  const { recoverStorefrontOrder } = await import("../src/server/commerce/adapters.server.ts");
   assert.deepEqual(
     await recoverStorefrontOrder(f.tx, {
       requestKey: input.requestKey,
@@ -368,12 +328,9 @@ test("quote and opaque-proof recovery survive catalog archival and empty bag aft
 });
 
 test("Serializable and request-key conflicts retry the actual atomic wrapper without live database access", async () => {
-  const { Prisma } = await import("@prisma/client");
-  const { atomic } = await tsImport(
-    "../src/server/commerce/sales.server.ts",
-    import.meta.url,
-  );
-  const previous = globalThis.bngSupabasePrisma;
+  const { Prisma } = await import("#prisma");
+  const { atomic } = await import("../src/server/commerce/sales.server.ts");
+  const previous = mockDb.client;
   try {
     for (const [code, meta] of [
       ["P2034", {}],
@@ -382,7 +339,7 @@ test("Serializable and request-key conflicts retry the actual atomic wrapper wit
     ]) {
       let attempts = 0;
       const f = commerceFixture();
-      globalThis.bngSupabasePrisma = {
+      mockDb.client = {
         $transaction: async (work, options) => {
           assert.equal(options.isolationLevel, "Serializable");
           if (++attempts === 1)
@@ -397,8 +354,8 @@ test("Serializable and request-key conflicts retry the actual atomic wrapper wit
       assert.equal(attempts, 2);
     }
   } finally {
-    if (previous) globalThis.bngSupabasePrisma = previous;
-    else delete globalThis.bngSupabasePrisma;
+    if (previous) mockDb.client = previous;
+    else mockDb.client = undefined;
   }
 });
 
@@ -484,8 +441,8 @@ test("exchange retries bind the replacement sale to the committed return", async
       payments: [{ method: "credit", amount: 2000 }],
     },
   };
-  const previous = globalThis.bngSupabasePrisma;
-  globalThis.bngSupabasePrisma = {
+  const previous = mockDb.client;
+  mockDb.client = {
     $transaction: (work) => f.transaction(work),
   };
   try {
@@ -521,7 +478,7 @@ test("exchange retries bind the replacement sale to the committed return", async
       /different order/,
     );
   } finally {
-    if (previous) globalThis.bngSupabasePrisma = previous;
-    else delete globalThis.bngSupabasePrisma;
+    if (previous) mockDb.client = previous;
+    else mockDb.client = undefined;
   }
 });
