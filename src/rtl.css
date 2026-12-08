@@ -10,6 +10,12 @@
   line-height: 1;
   white-space: nowrap;
 }
+.language-switch { position: relative; }
+/* Invisible 44px tap area around the small header controls; layout stays as drawn. */
+.language-switch::before, .icon-button::before {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+}
 .language-switch:hover, .language-switch:focus-visible { border-color: var(--bng-tone-543); color: var(--bng-tone-629); }
 
 html[dir="rtl"] body,

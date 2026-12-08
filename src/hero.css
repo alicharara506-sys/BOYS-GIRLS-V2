@@ -223,7 +223,7 @@
 @keyframes play-confetti { 0% { opacity: 1; transform: rotate(var(--a)) translateY(-10px) rotate(0) scale(.5); } 70% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--d) * -1.3)) rotate(280deg) scale(1); } }
 
 /* The two glass cards float at the stage's edges. */
-.play .bh-badge { z-index: 6; max-width: 240px; animation-delay: 1.9s, 2.8s; animation-duration: .9s, 5s; }
+.play .bh-badge { z-index: 6; max-width: min(240px, 48%); animation-delay: 1.9s, 2.8s; animation-duration: .9s, 5s; }
 .play .bh-badge-delivery { inset-inline-start: 0; top: 8%; }
 .play .bh-badge-cod { inset-inline-end: 0; top: 8%; bottom: auto; }
 
@@ -356,7 +356,6 @@ html[dir="rtl"] .corner-tile:hover .corner-action svg { transform: translateX(-5
   .bh-body { margin-inline: auto; }
   .bh-stage { height: clamp(330px, 84vw, 460px); }
   .play { --kid: clamp(108px, 27vw, 150px); }
-  .play .bh-badge { max-width: 48%; }
   .play-kid, .play-disc, .play-ripple { bottom: 12%; }
   .play-sparkles { bottom: 15%; }
   .play .bh-badge-delivery { inset-inline-start: 0; top: 0; }
