@@ -2,7 +2,7 @@ name: Verify storefront
 
 on:
   push:
-    branches: [launch-ready, website-cleanup, cloudflare-migration]
+    branches: [main]
   pull_request:
 
 jobs:

@@ -38,20 +38,16 @@ test("a color without photos is rejected", () => {
   assert.match(issues[0].message, /White/);
 });
 
-test("color photos accept local Supabase uploads and reject other HTTP sources", () => {
-  const path = "/storage/v1/object/public/product-images/76bc4f45-7d1f-4c3a-b4b1-49499efac341.webp";
+test("color photos accept R2 media and HTTPS sources and reject plain HTTP", () => {
   const issuesFor = (url) => validateColors("single", [{ ...pink, images: [{ url }] }]);
-  for (const origin of ["http://127.0.0.1:54321", "http://localhost:55321", "http://[::1]:54321"]) {
-    assert.deepEqual(issuesFor(`${origin}${path}`), []);
-  }
+  for (const url of ["/media/76bc4f45-7d1f-4c3a-b4b1-49499efac341.webp", "https://cdn.example/photo.webp"])
+    assert.deepEqual(issuesFor(url), []);
   for (const url of [
-    `http://cdn.example${path}`,
-    `http://localhost.example${path}`,
-    `http://localhost@cdn.example${path}`,
-    "http://127.0.0.1:54321/storage/v1/object/public/other-bucket/photo.webp",
-  ]) {
-    assert.equal(issuesFor(url)[0]?.field, "colors.0.images");
-  }
+    "http://cdn.example/photo.webp",
+    "http://127.0.0.1:54321/storage/v1/object/public/product-images/76bc4f45-7d1f-4c3a-b4b1-49499efac341.webp",
+    "/media/../secret",
+    "javascript:alert(1)",
+  ]) assert.equal(issuesFor(url)[0]?.field, "colors.0.images");
 });
 
 test("a multiple-color product needs at least two colors", () => {

@@ -21,7 +21,6 @@ function queriesFixture({
   dbOverrides = {},
   modelRows = {},
   inventorySelection = { ids: [], total: 0n },
-  onCatalogPage,
 } = {}) {
   const calls = [];
   let revision = "r1";
@@ -35,13 +34,17 @@ function queriesFixture({
   };
   const db = new Proxy(
     {
-      $queryRaw: async (query) => {
-        const sql = query.strings.join("?");
-        calls.push({ sql, values: query.values });
+      $queryRaw: async (query, ...tagValues) => {
+        const sql = (query.strings ?? query).join("?");
+        calls.push({ sql, values: query.values ?? tagValues });
+        if (sql.includes("FROM catalog_revision")) {
+          calls.push({ revision: true });
+          return [{ updated_at: revision }];
+        }
         if (sql.includes("WITH inventory_selection"))
-          return [inventorySelection];
-        if (sql.includes("FROM public.accounts")) {
-          const [from, to] = query.values;
+          return [{ ...inventorySelection, ids: JSON.stringify(inventorySelection.ids) }];
+        if (sql.includes("FROM accounts")) {
+          const [from, to] = query.values.map((value) => new Date(value));
           const totals = new Map();
           for (const j of posting.filter((j) => j.date >= from && j.date <= to))
             for (const l of j.lines) {
@@ -74,6 +77,32 @@ function queriesFixture({
       liability: {
         aggregate: async () => ({ _sum: { amount: liability, settled: 0 } }),
       },
+      product: {
+        findMany: async (args) => {
+          if (args.take !== 5001) {
+            calls.push({ model: "product", args });
+            const rows = modelRows.product || [];
+            const selected = args.where?.id?.in ? rows.filter((row) => args.where.id.in.includes(row.id)) : rows;
+            return selected.slice(args.skip || 0, (args.skip || 0) + args.take);
+          }
+          calls.push({ products: true, take: args.take });
+          return products.slice(0, args.take).map((p) => ({
+            id: p.id, slug: p.slug, name: p.name, description: p.description,
+            price: p.price_cents ?? p.online_price_cents, onlinePrice: p.online_price_cents,
+            discountType: p.discount_type ?? "none", discountValue: p.discount_value, category: p.category,
+            condition: p.condition, published: true, createdAt: new Date(p.created_at), gender: p.gender,
+            brand: p.brand ?? "", imageUrl: p.image_url ?? "", imageIndex: p.image_index ?? 0, featured: !!p.featured,
+            visibility: "website_and_pos", archived: false, variants: p.product_variants || [],
+            nameAr: p.name_ar ?? "", descriptionAr: p.description_ar ?? "", colorMode: p.color_mode ?? "single",
+            colorDetails: (p.product_colors || []).map((c) => ({ name: c.name, nameAr: c.name_ar ?? "", hex: c.hex,
+              images: c.images, available: c.available, position: c.position })),
+          }));
+        },
+        count: async () => { calls.push({ model: "product", method: "count" }); return (modelRows.product || []).length; },
+        findUnique: async () => null,
+        findFirst: async () => null,
+        groupBy: async () => [],
+      },
       ...dbOverrides,
     },
     {
@@ -99,52 +128,6 @@ function queriesFixture({
       },
     },
   );
-  const supabase = () => ({
-    from(table) {
-      let start = 0,
-        end = products.length - 1,
-        cursor;
-      const builder = {
-        select() {
-          return builder;
-        },
-        eq() {
-          return builder;
-        },
-        order() {
-          return builder;
-        },
-        gt(column, value) {
-          assert.equal(column, "id");
-          cursor = value;
-          return builder;
-        },
-        async single() {
-          calls.push({ revision: true });
-          return { data: { updated_at: revision }, error: null };
-        },
-        async range(from, to) {
-          start = from;
-          end = to;
-          calls.push({ products: true, start, end, cursor });
-          const selected = products
-            .filter((row) => !cursor || row.id > cursor)
-            .sort((a, b) => a.id.localeCompare(b.id))
-            .slice(start, end + 1);
-          onCatalogPage?.(calls.filter((call) => call.products).length);
-          return { data: selected, error: null };
-        },
-        then(resolve, reject) {
-          calls.push({ products: true, table });
-          return Promise.resolve({ data: products, error: null }).then(
-            resolve,
-            reject,
-          );
-        },
-      };
-      return builder;
-    },
-  });
   const code = ts.transpileModule(
     fs.readFileSync(
       new URL("../src/server/commerce/queries.server.ts", import.meta.url),
@@ -161,8 +144,7 @@ function queriesFixture({
   const module = { exports: {} };
   const scope = { resources: new Map() };
   const mocks = {
-    "../env.server": { getRequestScope: () => scope, getServerEnv: () => ({ SUPABASE_URL: "http://fixture.local" }) },
-    "../supabase.server": { publicSupabase: supabase },
+    "../env.server": { getRequestScope: () => scope, getServerEnv: () => ({}) },
     "./db.server": { db },
     "./sales.server": { fullOrder: {}, settings: async () => ({}) },
   };
@@ -384,7 +366,7 @@ test("actual Maternity and Outlet conditions survive public mapping with genuine
   const catalog = await queries.storefrontCatalog();
   assert.equal(matchesCategory(catalog.products[0], "Maternity"), true);
   assert.equal(matchesCategory(catalog.products[1], "Outlet"), true);
-  assert.equal(catalog.products[0].createdAt, "2026-11-18T00:00:00Z");
+  assert.equal(catalog.products[0].createdAt, "2026-11-18T00:00:00.000Z");
 });
 test("legacy colors map exact active stocked size intersections and disabled owner colors stay unavailable", async () => {
   const { queries } = queriesFixture({
@@ -799,7 +781,7 @@ test("inventory searches and low-stock checks select matching variants before pa
     c.sql?.includes("WITH inventory_selection"),
   );
   assert.ok(selection.sql.includes("v.stock<=p.threshold"));
-  assert.ok(selection.sql.includes("v.sku ILIKE"));
+  assert.ok(selection.sql.includes("v.sku LIKE"));
   assert.ok(selection.values.includes("%BG-OLDER%"));
   assert.ok(selection.values.includes(50));
   assert.ok(selection.sql.includes("LIMIT ? OFFSET ?"));
@@ -833,46 +815,18 @@ test("empty inventory pages retain the full filtered count without unbounded pro
   );
 });
 
-test("public catalog pages beyond the PostgREST response limit without silent truncation", async () => {
+test("the public catalog is one bounded read and refuses to silently truncate", async () => {
   const products = Array.from({ length: 1001 }, (_, i) =>
     product({ id: String(i).padStart(4, "0"), slug: `product-${i}` }),
   );
   const fixture = queriesFixture({ products });
   const catalog = await fixture.queries.storefrontCatalog();
   assert.equal(catalog.products.length, 1001);
-  assert.deepEqual(
-    fixture.calls.filter((c) => c.products).map((c) => [c.start, c.end, c.cursor]),
-    [
-      [0, 499, undefined],
-      [0, 499, "0499"],
-      [0, 499, "0999"],
-    ],
-  );
-});
-test("catalog pages retain each original product once when earlier rows change between reads", async () => {
-  for (const change of ["insert", "delete"]) {
-    const products = Array.from({ length: 1001 }, (_, i) =>
-      product({ id: String(i + 1).padStart(4, "0"), slug: `product-${i}` }),
-    );
-    const fixture = queriesFixture({
-      products,
-      onCatalogPage(page) {
-        if (page !== 1) return;
-        if (change === "insert")
-          products.unshift(product({ id: "0000", slug: "later-insert" }));
-        else products.shift();
-      },
-    });
-    const catalog = await fixture.queries.storefrontCatalog();
-    assert.equal(catalog.products.length, 1001);
-    assert.equal(new Set(catalog.products.map((row) => row.id)).size, 1001);
-    assert.ok(catalog.products.some((row) => row.id === "product-1000"));
-    fixture.queries.clearCatalogCache();
-    const refreshed = await fixture.queries.storefrontCatalog();
-    assert.equal(refreshed.products.length, change === "insert" ? 1002 : 1000);
-    assert.equal(refreshed.products.some((row) => row.id === "later-insert"), change === "insert");
-    assert.equal(refreshed.products.some((row) => row.id === "product-0"), change !== "delete");
-  }
+  assert.deepEqual(fixture.calls.filter((c) => c.products).map((c) => c.take), [5001]);
+  const tooMany = queriesFixture({
+    products: Array.from({ length: 5001 }, (_, i) => product({ id: `p${i}`, slug: `p${i}` })),
+  });
+  await assert.rejects(tooMany.queries.storefrontCatalog(), /5,000 products/);
 });
 test("a partly detailed product cannot invent availability for an owner-unlisted color", async () => {
   const fixture = queriesFixture({
@@ -935,8 +889,11 @@ test("special catalog collections retain their own category instead of entering 
   assert.equal(matchesCategory(catalog.products.find((product) => product.id === "maternity"), "Maternity"), true);
 });
 
-test("real SQL aggregates parse as PostgreSQL and scoped queries retain date predicates", async () => {
-  const { parse } = await import("pgsql-parser");
+test("real SQL aggregates compile against the D1 schema and scoped queries retain date predicates", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const sqlite = new DatabaseSync(":memory:");
+  for (const file of fs.readdirSync(new URL("../d1/migrations/", import.meta.url)).sort())
+    sqlite.exec(fs.readFileSync(new URL(`../d1/migrations/${file}`, import.meta.url), "utf8"));
   const fixture = queriesFixture();
   for (const section of [
     "",
@@ -951,11 +908,7 @@ test("real SQL aggregates parse as PostgreSQL and scoped queries retain date pre
     });
   const statements = fixture.calls.filter((call) => call.sql);
   assert.ok(statements.length > 10);
-  for (const { sql } of statements) {
-    let parameter = 0;
-    const parsed = await parse(sql.replace(/\?/g, () => `$${++parameter}`));
-    assert.ok(parsed.stmts.length > 0);
-  }
+  for (const { sql } of statements) sqlite.prepare(sql);
   const reports = fixture.calls.filter(
     (call) => call.model === "order" && call.args?.where?.createdAt,
   );

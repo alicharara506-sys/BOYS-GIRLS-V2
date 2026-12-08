@@ -12,7 +12,7 @@ import {
 } from "./sales.server";
 import { cashEvent, journal, paymentAccount } from "./ledger.server";
 import { checkVariantCodes } from "./variantCodes.server";
-import { isLocalProductImageUrl, normalizeHex, validateColors } from "../../domain/productColors";
+import { normalizeHex, validateColors } from "../../domain/productColors";
 import {
   checkMenu,
   parseMenu,
@@ -102,8 +102,7 @@ const productInput = z.object({
         !v ||
         /^\/assets\/[a-zA-Z0-9_./-]+$/.test(v) ||
         /^\/media\/[a-f0-9-]+\.(png|jpg|gif|webp)$/.test(v) ||
-        /^https:\/\//.test(v) ||
-        isLocalProductImageUrl(v),
+        /^https:\/\//.test(v),
       "Use an HTTPS image or a local upload.",
     ),
   imageIndex: z.coerce.number().int().min(0).max(11).default(0),
@@ -612,14 +611,19 @@ export async function runCommand(intent: string, raw: unknown) {
       new Set(input.items.map((i) => i.variantId)).size !== input.items.length
     )
       throw new CommerceError("Combine duplicate purchase lines.");
-    return db.purchase.create({
+    // SQLite numbers only primary keys; take the next number under the shop lock.
+    return atomic(async (tx) => {
+      const latest = await tx.purchase.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
+      return tx.purchase.create({
       data: {
+        number: (latest?.number ?? 0) + 1,
         supplierId: input.supplierId,
         invoiceNumber: input.invoiceNumber,
         dueDate: new Date(input.dueDate),
         total: input.items.reduce((s, i) => s + i.cost * i.quantity, 0),
         items: { create: input.items },
       },
+      });
     });
   }
   if (intent === "receive-purchase") {
@@ -915,7 +919,7 @@ export async function runCommand(intent: string, raw: unknown) {
       );
     const clash = await db.category.findFirst({
       where: {
-        OR: [{ slug }, { name: { equals: input.name, mode: "insensitive" } }],
+        OR: [{ slug }, { name: input.name }],
         ...(existing ? { NOT: { id: existing.id } } : {}),
       },
     });
@@ -1079,6 +1083,6 @@ export async function campaignAudience(segment: string) {
           (+now - +k.birthdate) / 31557600000 >= 4 &&
           (+now - +k.birthdate) / 31557600000 <= 14,
       );
-    return c.tags.includes(segment);
+    return (c.tags as string[]).includes(segment);
   });
 }

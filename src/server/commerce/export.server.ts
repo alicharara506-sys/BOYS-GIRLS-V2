@@ -152,7 +152,7 @@ async function* rows(kind: string, url: URL): AsyncGenerator<unknown[]> {
       const batch = await db.customer.findMany({ ...page() });
       if (!batch.length) break;
       const totals = await db.$queryRaw<{ id: string; value: bigint }[]>(
-        Prisma.sql`SELECT o.customer_id AS id,SUM(o.total_cents::bigint-COALESCE(r.amount,0))::bigint AS value FROM public.orders o LEFT JOIN (SELECT order_id,SUM(amount_cents)::bigint AS amount FROM public.returns GROUP BY order_id) r ON r.order_id=o.id WHERE o.status<>'cancelled' AND o.customer_id IN (${Prisma.join(batch.map((c) => c.id))}) GROUP BY o.customer_id`,
+        Prisma.sql`SELECT o.customer_id AS id,SUM(o.total_cents-COALESCE(r.amount,0)) AS value FROM orders o LEFT JOIN (SELECT order_id,SUM(amount_cents) AS amount FROM returns GROUP BY order_id) r ON r.order_id=o.id WHERE o.status<>'cancelled' AND o.customer_id IN (${Prisma.join(batch.map((c) => c.id))}) GROUP BY o.customer_id`,
       );
       const spend = new Map(totals.map((t) => [t.id, Number(t.value)]));
       for (const c of batch)
@@ -161,7 +161,7 @@ async function* rows(kind: string, url: URL): AsyncGenerator<unknown[]> {
           c.phone,
           c.email,
           c.address,
-          c.tags.join("; "),
+          (c.tags as string[]).join("; "),
           dollar(spend.get(c.id) || 0),
           c.points,
           dollar(c.credit),
@@ -174,7 +174,7 @@ async function* rows(kind: string, url: URL): AsyncGenerator<unknown[]> {
     for (const c of await campaignAudience(
       url.searchParams.get("segment") || "all",
     ))
-      yield [c.name, c.phone, c.email, c.tags.join("; ")];
+      yield [c.name, c.phone, c.email, (c.tags as string[]).join("; ")];
   } else {
     const data = await commerceSnapshot(from, to, { section: "reports" }),
       r = data.report;

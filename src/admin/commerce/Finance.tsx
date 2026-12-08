@@ -1194,7 +1194,7 @@ export function ShopSettings({ data }: Props) {
         <div className="co-integration-grid">
           {[
             ["Storefront", "Connected to this website", "green"],
-            ["Database", "Supabase · shared stock", "green"],
+            ["Database", "Cloudflare D1 · shared stock", "green"],
             ["Whish", "Owner-confirmed payment recording", "amber"],
           ].map(([name, description, tone]) => (
             <div key={name}>
@@ -1204,8 +1204,8 @@ export function ShopSettings({ data }: Props) {
           ))}
         </div>
         <p className="co-help">
-          The owner account, shared database, image storage, and campaign
-          history use the same Supabase project.
+          The owner sign-in (Cloudflare Access), database (D1) and photo
+          storage (R2) all run on the shop's Cloudflare account.
         </p>
       </Panel>
     </>

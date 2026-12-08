@@ -62,9 +62,9 @@ export interface StorefrontAdapter {
 }
 
 // A stable, purpose-separated key survives separate Worker isolates and deployments.
-// Rotating the existing server-only Storage secret intentionally invalidates outstanding quotes.
+// Rotating QUOTE_SECRET intentionally invalidates outstanding quotes.
 async function signQuote(fingerprint: string, amounts: unknown) {
-  const secret = getServerEnv().SUPABASE_SERVICE_ROLE_KEY;
+  const secret = getServerEnv().QUOTE_SECRET;
   if (!secret) throw new Error("The quote signing secret is not configured.");
   return hmac256(secret, "bng:commerce-quote:v1:" + JSON.stringify({ fingerprint, amounts }));
 }

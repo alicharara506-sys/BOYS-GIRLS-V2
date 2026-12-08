@@ -42,11 +42,7 @@ export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"
 // Source limit per photo. The browser prepares WebP before upload.
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
-export function isLocalProductImageUrl(url: string): boolean {
-  return /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?\/storage\/v1\/object\/public\/product-images\/[a-z0-9_-]+\.(?:png|jpg|webp|gif)$/i.test(url);
-}
-
-const imageUrl = (url: string) => /^https:\/\//.test(url) || /^\/(?:assets|media)\/[a-zA-Z0-9_./-]+$/.test(url) || isLocalProductImageUrl(url);
+const imageUrl = (url: string) => /^https:\/\//.test(url) || /^\/(?:assets|media)\/(?!.*\.\.)[a-zA-Z0-9_./-]+$/.test(url);
 
 export function normalizeHex(value: string): string {
   const raw = value.trim().toLowerCase();

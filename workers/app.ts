@@ -2,6 +2,8 @@ import { createRequestHandler } from "react-router";
 import { withServerEnv, type ServerEnv } from "../src/server/env.server";
 import { applySecurityHeaders, handleInfrastructure } from "../src/server/http.server";
 export { AttemptRateLimiter } from "./attempt-limiter";
+export { CommerceLock } from "./commerce-lock";
+import { serveMedia } from "../src/server/admin-media.server";
 
 declare module "react-router" {
   interface AppLoadContext {
@@ -21,7 +23,9 @@ export default {
     return withServerEnv(env, async () => {
       let response: Response;
       try {
-        response = await handleInfrastructure(request) ?? await handle(request, { cloudflare: { env, ctx } });
+        const { pathname } = new URL(request.url);
+        response = (pathname.startsWith("/media/") ? await serveMedia(pathname, env.IMAGES) : null)
+          ?? await handleInfrastructure(request) ?? await handle(request, { cloudflare: { env, ctx } });
       } catch (error) {
         console.error(JSON.stringify({ event: "request_error", requestId: headers.get("x-request-id"), name: error instanceof Error ? error.name : "Error" }));
         response = new Response("The request could not be completed. Please retry.", { status: 500, headers: { "Cache-Control": "no-store" } });

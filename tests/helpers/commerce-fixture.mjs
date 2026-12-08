@@ -50,6 +50,7 @@ export function commerceFixture({ price = 2000, stock = 5, cost = 300, colorAvai
     },
     order: {
       findUnique: async ({ where }) => copy(orderBy(where) || null),
+      findFirst: async () => copy(state.orders.at(-1) || null),
       create: async ({ data }) => {
         const order = { ...copy(data), id: `o${state.orders.length + 1}`, number: state.orders.length + 1, createdAt: new Date(),
           items: data.items.create.map((line, index) => ({ ...copy(line), id: `line${state.orders.length + 1}-${index}`, returned: 0 })),

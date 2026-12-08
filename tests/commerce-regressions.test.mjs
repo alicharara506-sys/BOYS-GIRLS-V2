@@ -327,36 +327,20 @@ test("quote and opaque-proof recovery survive catalog archival and empty bag aft
   assert.equal(f.state.movements.length, 1);
 });
 
-test("Serializable and request-key conflicts retry the actual atomic wrapper without live database access", async () => {
-  const { Prisma } = await import("#prisma");
+test("save actions run one at a time, even when one of them fails", async () => {
   const { atomic } = await import("../src/server/commerce/sales.server.ts");
-  const previous = mockDb.client;
-  try {
-    for (const [code, meta] of [
-      ["P2034", {}],
-      ["P2002", { target: ["request_key"] }],
-      ["P2002", { modelName: "Order" }],
-    ]) {
-      let attempts = 0;
-      const f = commerceFixture();
-      mockDb.client = {
-        $transaction: async (work, options) => {
-          assert.equal(options.isolationLevel, "Serializable");
-          if (++attempts === 1)
-            throw new Prisma.PrismaClientKnownRequestError(
-              "Isolated conflict",
-              { code, clientVersion: "test", meta },
-            );
-          return work(f.tx);
-        },
-      };
-      assert.equal(await atomic(async () => "committed"), "committed");
-      assert.equal(attempts, 2);
-    }
-  } finally {
-    if (previous) mockDb.client = previous;
-    else mockDb.client = undefined;
-  }
+  let running = 0, overlap = false;
+  const step = (fail) => atomic(async () => {
+    running++;
+    if (running > 1) overlap = true;
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 5));
+    running--;
+    if (fail) throw new Error("rejected sale");
+    return "saved";
+  });
+  const results = await Promise.allSettled([step(false), step(true), step(false), step(false)]);
+  assert.equal(overlap, false);
+  assert.deepEqual(results.map((r) => r.status), ["fulfilled", "rejected", "fulfilled", "fulfilled"]);
 });
 
 test("same-status tracking updates preserve metadata without repeating order effects", async () => {
@@ -442,9 +426,7 @@ test("exchange retries bind the replacement sale to the committed return", async
     },
   };
   const previous = mockDb.client;
-  mockDb.client = {
-    $transaction: (work) => f.transaction(work),
-  };
+  mockDb.client = f.tx;
   try {
     const first = await runCommand("exchange", input);
     const before = [

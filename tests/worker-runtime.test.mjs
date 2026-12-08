@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { withServerEnv, getServerEnv, getRequestScope, runNodeRequest } from "../src/server/env.server.ts";
+import { withServerEnv, getServerEnv, getRequestScope, runInRequest } from "../src/server/env.server.ts";
 import { applySecurityHeaders } from "../src/server/http.server.ts";
-import { validateDatabase, db } from "../src/server/commerce/db.server.ts";
+import { db } from "../src/server/commerce/db.server.ts";
+import { verifyAccessToken, requireAdmin } from "../src/server/admin-auth.server.ts";
 import { commerceFixture, checkoutInput } from "./helpers/commerce-fixture.mjs";
 import { quoteStorefrontOrder, placeStorefrontOrder } from "../src/server/commerce/adapters.server.ts";
-const { Response, ReadableStream, TextEncoder } = globalThis;
+const { Response, Request, ReadableStream, TextEncoder, Buffer, crypto } = globalThis;
 
 test("concurrent responses and delayed stream pulls retain only their own request environment", async () => {
   const closed = [];
@@ -31,8 +32,8 @@ test("cancelled streams release request resources once", async () => {
   assert.equal(closed, 1);
 });
 test("Prisma clients are shared within a request and never reused by another request", async () => {
-  const env = { SUPABASE_URL: "https://fixture.supabase.co", DATABASE_URL: "postgresql://postgres:fixture@db.fixture.supabase.co:5432/postgres", HYPERDRIVE: { connectionString: "postgresql://fixture:fixture@127.0.0.1:55432/postgres" } };
-  const clients = await Promise.all([1,2].map(() => runNodeRequest(env, async () => {
+  const env = { DB: {} };
+  const clients = await Promise.all([1,2].map(() => runInRequest(env, async () => {
     void db.$disconnect;
     const client = getRequestScope().resources.get("prisma");
     void db.$disconnect;
@@ -40,14 +41,13 @@ test("Prisma clients are shared within a request and never reused by another req
     return client;
   })));
   assert.notEqual(clients[0], clients[1]);
-  assert.throws(() => validateDatabase({ ...env, DATABASE_URL: "postgresql://postgres:fixture@db.other.supabase.co/postgres" }), /same Supabase/);
-  assert.throws(() => validateDatabase({ ...env, DATABASE_URL: "postgresql://postgres.fixture:fixture@pool.supabase.com:6543/postgres" }), /transaction pooler/);
+  await assert.rejects(runInRequest({}, async () => db.$disconnect), /D1 database binding/);
 });
 test("quotes signed in one request can be placed in a different request", async () => {
   const fixture = commerceFixture(), input = checkoutInput();
-  const env = { SUPABASE_SERVICE_ROLE_KEY: "fixture-purpose-separated-secret" };
-  const { quote } = await runNodeRequest(env, () => quoteStorefrontOrder(fixture.tx, input));
-  const result = await runNodeRequest(env, () => placeStorefrontOrder(fixture.tx, { ...input, quoteToken: quote.token }));
+  const env = { QUOTE_SECRET: "fixture-purpose-separated-secret" };
+  const { quote } = await runInRequest(env, () => quoteStorefrontOrder(fixture.tx, input));
+  const result = await runInRequest(env, () => placeStorefrontOrder(fixture.tx, { ...input, quoteToken: quote.token }));
   assert.equal(result.totals.totalCents, 2500);
   assert.equal(fixture.state.orders.length, 1);
 });
@@ -59,4 +59,36 @@ test("production SSR headers retain cookies/admin policy and apply HSTS only in 
   assert.equal(production.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
   assert.equal(production.headers.has("X-Powered-By"), false);
   assert.equal(applySecurityHeaders(new Response("ok"), false, "fixture").headers.has("Strict-Transport-Security"), false);
+});
+
+// Cloudflare Access: a locally signed RS256 token stands in for one from the team domain.
+const team = "fixture.cloudflareaccess.com", aud = "fixture-aud";
+const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1,0,1]), hash: "SHA-256" }, true, ["sign","verify"]);
+const jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "k1" };
+const b64 = (value) => Buffer.from(typeof value === "string" ? value : value).toString("base64url");
+async function sign(claims, header = { alg: "RS256", kid: "k1" }, key = pair.privateKey) {
+  const body = `${b64(JSON.stringify(header))}.${b64(JSON.stringify(claims))}`;
+  return `${body}.${b64(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(body))))}`;
+}
+const good = () => ({ aud: [aud], iss: `https://${team}`, exp: Date.now() / 1000 + 600, email: "owner@fixture.test" });
+test("Access tokens are accepted only with a valid signature, audience, issuer, expiry and email", async () => {
+  assert.equal(await verifyAccessToken(await sign(good()), team, aud, [jwk]), "owner@fixture.test");
+  const other = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1,0,1]), hash: "SHA-256" }, true, ["sign","verify"]);
+  for (const token of [
+    await sign(good(), undefined, other.privateKey),
+    await sign({ ...good(), aud: ["other"] }),
+    await sign({ ...good(), iss: "https://evil.cloudflareaccess.com" }),
+    await sign({ ...good(), exp: Date.now() / 1000 - 10 }),
+    await sign({ ...good(), email: undefined }),
+    await sign(good(), { alg: "none", kid: "k1" }),
+    await sign(good(), { alg: "RS256", kid: "unknown" }),
+    "not.a.token", "",
+  ]) assert.equal(await verifyAccessToken(token, team, aud, [jwk]), null);
+});
+test("admin pages refuse requests without Access, and the dev email never works in production", async () => {
+  const request = new Request("https://shop.fixture/admin");
+  await assert.rejects(runInRequest({ ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud }, () => requireAdmin(request)), (r) => r.status === 403);
+  await assert.rejects(runInRequest({ NODE_ENV: "production", BNG_DEV_ADMIN_EMAIL: "dev@fixture.test" }, () => requireAdmin(request)), (r) => r.status === 403);
+  const local = await runInRequest({ NODE_ENV: "development", BNG_DEV_ADMIN_EMAIL: "dev@fixture.test" }, () => requireAdmin(request));
+  assert.equal(local.email, "dev@fixture.test");
 });

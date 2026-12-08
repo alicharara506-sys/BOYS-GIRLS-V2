@@ -3,25 +3,21 @@
 Developer handoff · 26 November 2026  
 **Edits by Zeina Mouslmany**
 
-Boys & Girlz is a bilingual English/Arabic children's storefront and a single-owner retail system. The storefront, inventory, POS, online checkout, returns, and financial reporting use one Supabase PostgreSQL database. React 19, TypeScript, and React Router 7 provide the server-rendered interface. Node.js 24 and Express 5 serve the application. Prisma 7 handles transactional writes. Supabase provides Auth, Storage, row-level security, and Realtime catalog updates.
-
-## Cloudflare migration draft
-
-The `cloudflare-migration` branch builds a Cloudflare Worker with static assets and also retains a separate Node build for Render. See [the migration and owner setup guide](docs/cloudflare-migration.md) for `.dev.vars`, Hyperdrive, verification, and cutover instructions. No deployment is performed by the verification commands.
+Boys & Girlz is a bilingual English/Arabic children's storefront and a single-owner retail system. The storefront, inventory, POS, online checkout, returns, and financial reporting share one Cloudflare D1 database. React 19, TypeScript, and React Router 7 provide the server-rendered interface, running as a Cloudflare Worker. Prisma 7 talks to D1, product photos live in R2, and Cloudflare Access protects the owner admin. Everything is on one Cloudflare account; there is no Supabase.
 
 ## Run the full app locally
 
-Install **Node.js 24** with npm and start **Docker Desktop** or a compatible Docker engine. Extract the ZIP and open a terminal in the folder containing `package.json`. The first setup downloads the Supabase containers.
+Install **Node.js 24** with npm. No Docker or Cloudflare account is needed locally.
 
 ```sh
-npm ci --include=dev --include=optional
-npm run local:setup
-npm start
+npm ci
+cp .dev.vars.example .dev.vars
+npm run db:migrate:local
+npm run dev
 ```
 
-- Open the [storefront](http://127.0.0.1:5181/) or [owner administration](http://127.0.0.1:5181/admin). Local Supabase Studio is at [port 54323](http://127.0.0.1:54323/).
-- Setup writes the local connection settings to `.env`, generates the Prisma client, applies migrations, and provisions the owner account. Read the generated login from `.data/admin-login.txt` on your machine. A fresh local stack starts with an empty product catalog and sample-sale mode enabled.
-- Stop the web server with Ctrl+C. Run `npm run local:stop` to stop the local database services and preserve their data. Use `npm run local:setup` to restart them.
+- Open the address `npm run dev` prints, for the storefront and `/admin`. Locally the admin signs you in as `BNG_DEV_ADMIN_EMAIL` from `.dev.vars`.
+- The local database, photos and Durable Objects live in `.wrangler/state`. A fresh database starts with the shop, its categories and the chart of accounts, and no products.
 
 ## Find the code
 
@@ -31,9 +27,10 @@ npm start
 | `src/pages/`, `src/components/`, `src/state/`, `src/i18n/` | Storefront, bag, wishlist, language and RTL presentation |
 | `src/admin/commerce/` | POS, camera reader, inventory labels, product editor, orders and reporting |
 | `src/domain/`, `src/server/commerce/` | Pricing, delivery, variant identifiers, sale transactions, stock and ledger |
-| `src/server/admin-auth.server.ts`, `src/server/admin-media.server.ts` | Owner sessions, form protection and image uploads |
-| `prisma/schema.prisma`, `supabase/migrations/` | Data model and ordered PostgreSQL schema and policy changes |
-| `scripts/`, `.github/workflows/verify.yml` | Setup, server lifecycle, build and CI |
+| `src/server/admin-auth.server.ts`, `src/server/admin-media.server.ts` | Cloudflare Access sign-in check, form protection, R2 photo uploads and `/media/` delivery |
+| `prisma/schema.prisma`, `d1/migrations/` | Data model and ordered D1 (SQLite) schema changes |
+| `workers/` | Worker entry, rate limiter and the shop-wide save lock (Durable Objects) |
+| `scripts/`, `.github/workflows/verify.yml` | SEO generation, UI fixture server and CI |
 
 ## Verify the source
 
@@ -44,19 +41,15 @@ npm test
 npm run build
 ```
 
-The build regenerates Prisma and Router types, checks TypeScript, and produces the Worker and retained Node artifacts. CI also runs unit/regression tests and a credential-free Worker dry run. `npm run test:worker` checks both hosts against a disposable loopback-only PostgreSQL/Auth/Storage fixture; `npm run test:e2e` runs the browser suite.
+The build regenerates the Worker, Prisma and Router types, checks TypeScript, and produces the Worker bundle. CI also runs a Worker dry run without uploading. `npm run test:e2e` runs the browser suite against a database-free UI fixture server.
 
 For a local acceptance check, create a product with two variants, apply an in-store discount, and open **Inventory → Print labels**. Print the matching label. In **Point of sale**, scan it with the camera or enter its SKU or barcode in the search field and press Enter. Check the variant and price, complete the sample sale, and compare the receipt and stock movement. The camera needs HTTPS or localhost and camera permission. A held label counts once. Remove it briefly before scanning another unit. **Review barcodes** links to variants skipped because their barcode is invalid or shared.
 
 ## Configure the release environment
 
-1. Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` for the same Supabase project in the server's private environment. The variable template is `.env.example`. Use the project's direct or session-pooler PostgreSQL URL. The supplied public CA certificate in `supabase/certs/` enables TLS verification.
-2. Back up the target project before applying changes. Run `npm run setup` with the target configuration. The setup script records each migration in `public.bng_migrations` and runs each unapplied migration in its own transaction.
-3. Create the owner's user in Supabase Auth. In the SQL editor, substitute that user's UUID and run `INSERT INTO public.owners (id) VALUES ('<owner-auth-uuid>') ON CONFLICT DO NOTHING;`. This allowlist grants administration access.
-4. Supply the canonical HTTPS origin in `VITE_PUBLIC_SITE_URL` before building. Use `VITE_CATALOG_VERIFIED=true` only after catalog approval. Variables prefixed with `VITE_` are public. Keep database credentials and service-role keys in server settings.
-5. Install the development and optional dependencies during the build stage, run `npm run build`, and launch with `npm run start:production`. Set `NODE_ENV=production`, `BNG_LOCAL_SUPABASE=false`, the required `HOST` and `PORT`, and the real proxy IPs or CIDRs in `TRUST_PROXY`. Match the configured branch to the receiving repository's release branch.
+Follow [docs/cloudflare-setup.md](docs/cloudflare-setup.md): create the D1 database and R2 bucket, apply `d1/migrations`, set `QUOTE_SECRET`, and put the admin behind Cloudflare Access. Supply the canonical HTTPS origin in `VITE_PUBLIC_SITE_URL` before building. Use `VITE_CATALOG_VERIFIED=true` only after catalog approval. Variables prefixed with `VITE_` are public.
 
-The health endpoints are `/health/live` for the process and `/health/ready` for database readiness. Quotes use a stable server-only signing key. The retained Node request limiter assumes a single app instance; the Worker uses a shared Durable Object. Confirm the production proxy, HTTPS cookies, owner and public data access, Storage, persistent edge rate limits, backup restoration, and rollback before public release.
+The health endpoints are `/health/live` and `/health/ready`. Quotes use a stable server-only signing key. Saves run one at a time through a Durable Object lock because D1 has no multi-step transactions; the setup guide explains what that covers.
 
 ## Retail behavior to preserve
 

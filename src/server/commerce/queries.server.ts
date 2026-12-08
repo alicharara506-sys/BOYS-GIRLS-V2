@@ -1,6 +1,5 @@
-import { getRequestScope, getServerEnv } from "../env.server";
+import { getRequestScope } from "../env.server";
 import { Prisma } from "#prisma";
-import { publicSupabase } from "../supabase.server";
 import { finalPrice } from "../../domain/pricing";
 import { financials } from "../../domain/financials";
 import { businessDate } from "../../domain/businessDate";
@@ -53,18 +52,18 @@ export async function financialMetrics(
   const [rows, liability, lifetime] = await Promise.all([
     db.$queryRaw<AccountTotal[]>(Prisma.sql`
       SELECT a.code, a.name, a.type,
-        COALESCE(SUM(l.debit_cents),0)::bigint AS debit,
-        COALESCE(SUM(l.credit_cents),0)::bigint AS credit, 0::bigint AS balance
-      FROM public.accounts a LEFT JOIN (
-        SELECT l.account_id,l.debit_cents,l.credit_cents FROM public.journal_lines l
-        JOIN public.journals j ON j.id=l.journal_id
-        WHERE j.date>=${range.gte} AND j.date<=${range.lte}
+        COALESCE(SUM(l.debit_cents),0) AS debit,
+        COALESCE(SUM(l.credit_cents),0) AS credit, 0 AS balance
+      FROM accounts a LEFT JOIN (
+        SELECT l.account_id,l.debit_cents,l.credit_cents FROM journal_lines l
+        JOIN journals j ON j.id=l.journal_id
+        WHERE j.date>=${range.gte.toISOString()} AND j.date<=${range.lte.toISOString()}
       ) l ON l.account_id=a.code
       GROUP BY a.code,a.name,a.type ORDER BY a.code`),
     db.liability.aggregate({ _sum: { amount: true, settled: true } }),
     includeLifetime
       ? db.$queryRaw<{ code: string; balance: bigint }[]>(
-          Prisma.sql`SELECT account_id AS code,SUM(debit_cents::bigint-credit_cents)::bigint AS balance FROM public.journal_lines GROUP BY account_id`,
+          Prisma.sql`SELECT account_id AS code,SUM(debit_cents-credit_cents) AS balance FROM journal_lines GROUP BY account_id`,
         )
       : Promise.resolve([]),
   ]);
@@ -120,24 +119,24 @@ export async function commerceSnapshot(
   const inventorySelection =
     section === "inventory"
       ? (
-          await db.$queryRaw<{ ids: string[]; total: bigint }[]>(Prisma.sql`
+          await db.$queryRaw<{ ids: string; total: bigint }[]>(Prisma.sql`
     WITH inventory_selection AS (
-      SELECT p.id,p.created_at FROM public.products p WHERE NOT p.archived AND EXISTS (
-        SELECT 1 FROM public.product_variants v WHERE v.product_id=p.id AND v.active
+      SELECT p.id,p.created_at FROM products p WHERE NOT p.archived AND EXISTS (
+        SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.active
         AND (${!options.lowStock} OR v.stock<=p.threshold)
-        AND (${!query} OR p.name ILIKE ${inventoryPattern} OR p.brand ILIKE ${inventoryPattern}
-          OR p.category ILIKE ${inventoryPattern} OR v.sku ILIKE ${inventoryPattern}
-          OR v.barcode ILIKE ${inventoryPattern} OR v.size ILIKE ${inventoryPattern} OR v.color ILIKE ${inventoryPattern})
+        AND (${!query} OR p.name LIKE ${inventoryPattern} OR p.brand LIKE ${inventoryPattern}
+          OR p.category LIKE ${inventoryPattern} OR v.sku LIKE ${inventoryPattern}
+          OR v.barcode LIKE ${inventoryPattern} OR v.size LIKE ${inventoryPattern} OR v.color LIKE ${inventoryPattern})
       )
     ), inventory_page AS (
       SELECT id FROM inventory_selection ORDER BY created_at DESC,id LIMIT ${PAGE_SIZE} OFFSET ${skip}
-    ) SELECT COALESCE(json_agg(id),'[]'::json) AS ids,
-        (SELECT COUNT(*) FROM inventory_selection)::bigint AS total FROM inventory_page
+    ) SELECT COALESCE(json_group_array(id),'[]') AS ids,
+        (SELECT COUNT(*) FROM inventory_selection) AS total FROM inventory_page
   `)
         )[0]
       : null;
   const productWhere: Prisma.ProductWhereInput = {
-    ...(inventorySelection ? { id: { in: inventorySelection.ids } } : {}),
+    ...(inventorySelection ? { id: { in: JSON.parse(inventorySelection.ids) as string[] } } : {}),
     ...(!options.id
       ? { archived: section === "products" ? Boolean(options.archived) : false }
       : {}),
@@ -145,7 +144,7 @@ export async function commerceSnapshot(
     ...(query && productModule && !productSelector && section !== "inventory"
       ? {
           OR: ["name", "brand", "category"].map((key) => ({
-            [key]: { contains: query, mode: "insensitive" },
+            [key]: { contains: query },
           })),
         }
       : {}),
@@ -166,7 +165,7 @@ export async function commerceSnapshot(
       ? {
           OR: [
             ...["customerName", "phone"].map((key) => ({
-              [key]: { contains: query, mode: "insensitive" },
+              [key]: { contains: query },
             })),
             ...(orderNumber !== null &&
             Number.isSafeInteger(orderNumber) &&
@@ -370,47 +369,47 @@ export async function commerceSnapshot(
         disabledColors: bigint;
       }[]
     >(Prisma.sql`SELECT
-      (SELECT COUNT(*) FROM public.orders WHERE channel='online' AND status='pending') AS pending,
-      (SELECT COUNT(*) FROM public.orders WHERE channel='online' AND status IN ('paid','packed')) AS fulfillment,
-      (SELECT COUNT(*) FROM public.product_variants v JOIN public.products p ON p.id=v.product_id WHERE v.active AND NOT p.archived AND v.stock<=p.threshold) AS "lowStock",
-      (SELECT COUNT(*) FROM public.products p WHERE NOT p.archived AND EXISTS(SELECT 1 FROM public.product_variants v WHERE v.product_id=p.id AND v.active) AND NOT EXISTS(SELECT 1 FROM public.product_variants v WHERE v.product_id=p.id AND v.active AND v.stock>0)) AS "outOfStock",
-      (SELECT COUNT(*) FROM public.product_colors c JOIN public.products p ON p.id=c.product_id WHERE NOT p.archived AND NOT c.available) AS "disabledColors"`),
+      (SELECT COUNT(*) FROM orders WHERE channel='online' AND status='pending') AS pending,
+      (SELECT COUNT(*) FROM orders WHERE channel='online' AND status IN ('paid','packed')) AS fulfillment,
+      (SELECT COUNT(*) FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.active AND NOT p.archived AND v.stock<=p.threshold) AS "lowStock",
+      (SELECT COUNT(*) FROM products p WHERE NOT p.archived AND EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.active) AND NOT EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.active AND v.stock>0)) AS "outOfStock",
+      (SELECT COUNT(*) FROM product_colors c JOIN products p ON p.id=c.product_id WHERE NOT p.archived AND NOT c.available) AS "disabledColors"`),
     has("", "reports")
       ? db.$queryRaw<
           { value: bigint; units: bigint; payable: bigint }[]
         >(Prisma.sql`SELECT
-      (SELECT COALESCE(SUM(v.stock::bigint*v.average_cost_cents),0) FROM public.product_variants v JOIN public.products p ON p.id=v.product_id WHERE v.active AND NOT p.archived) AS value,
-      (SELECT COALESCE(SUM(v.stock),0) FROM public.product_variants v JOIN public.products p ON p.id=v.product_id WHERE v.active AND NOT p.archived) AS units,
-      (SELECT COALESCE(SUM(total_cents::bigint-paid_cents),0) FROM public.purchases WHERE status='received') AS payable`)
+      (SELECT COALESCE(SUM(v.stock*v.average_cost_cents),0) FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.active AND NOT p.archived) AS value,
+      (SELECT COALESCE(SUM(v.stock),0) FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.active AND NOT p.archived) AS units,
+      (SELECT COALESCE(SUM(total_cents-paid_cents),0) FROM purchases WHERE status='received') AS payable`)
       : Promise.resolve([]),
     has("", "reports")
       ? db.$queryRaw<
           { date: string; channel: string; total: bigint; count: bigint }[]
-        >(Prisma.sql`SELECT to_char(o.created_at,'YYYY-MM-DD') AS date, o.channel,
-      SUM(o.total_cents::bigint-COALESCE(r.amount,0))::bigint AS total, COUNT(*)::bigint AS count
-      FROM public.orders o LEFT JOIN (SELECT order_id,SUM(amount_cents)::bigint AS amount FROM public.returns GROUP BY order_id) r ON r.order_id=o.id
-      WHERE o.status IN ('completed','delivered','returned') AND o.created_at>=${range.gte} AND o.created_at<=${range.lte}
-      GROUP BY to_char(o.created_at,'YYYY-MM-DD'),o.channel ORDER BY date`)
+        >(Prisma.sql`SELECT substr(o.created_at,1,10) AS date, o.channel,
+      SUM(o.total_cents-COALESCE(r.amount,0)) AS total, COUNT(*) AS count
+      FROM orders o LEFT JOIN (SELECT order_id,SUM(amount_cents) AS amount FROM returns GROUP BY order_id) r ON r.order_id=o.id
+      WHERE o.status IN ('completed','delivered','returned') AND o.created_at>=${range.gte.toISOString()} AND o.created_at<=${range.lte.toISOString()}
+      GROUP BY substr(o.created_at,1,10),o.channel ORDER BY date`)
       : Promise.resolve([]),
     has("reports")
       ? db.$queryRaw<
           { name: string; quantity: bigint; total: bigint; category: string }[]
-        >(Prisma.sql`SELECT l.name,l.category,SUM(l.quantity-l.returned)::bigint AS quantity,
-      SUM(l.net_cents::bigint-FLOOR(l.net_cents::numeric*l.returned/l.quantity))::bigint AS total
-      FROM public.order_lines l JOIN public.orders o ON o.id=l.order_id
-      WHERE o.status IN ('completed','delivered','returned') AND o.created_at>=${range.gte} AND o.created_at<=${range.lte}
+        >(Prisma.sql`SELECT l.name,l.category,SUM(l.quantity-l.returned) AS quantity,
+      SUM(l.net_cents-(l.net_cents*l.returned/l.quantity)) AS total
+      FROM order_lines l JOIN orders o ON o.id=l.order_id
+      WHERE o.status IN ('completed','delivered','returned') AND o.created_at>=${range.gte.toISOString()} AND o.created_at<=${range.lte.toISOString()}
       GROUP BY l.name,l.category ORDER BY total DESC LIMIT 50`)
       : Promise.resolve([]),
     db.customer.count(),
     db.setting.findUnique({ where: { key: "menu" } }),
     has("reports")
       ? db.$queryRaw<{ name: string; total: bigint }[]>(
-          Prisma.sql`SELECT l.category AS name,SUM(l.net_cents::bigint-FLOOR(l.net_cents::numeric*l.returned/l.quantity))::bigint AS total FROM public.order_lines l JOIN public.orders o ON o.id=l.order_id WHERE o.status IN ('completed','delivered','returned') AND o.created_at>=${range.gte} AND o.created_at<=${range.lte} GROUP BY l.category ORDER BY l.category LIMIT 500`,
+          Prisma.sql`SELECT l.category AS name,SUM(l.net_cents-(l.net_cents*l.returned/l.quantity)) AS total FROM order_lines l JOIN orders o ON o.id=l.order_id WHERE o.status IN ('completed','delivered','returned') AND o.created_at>=${range.gte.toISOString()} AND o.created_at<=${range.lte.toISOString()} GROUP BY l.category ORDER BY l.category LIMIT 500`,
         )
       : Promise.resolve([]),
     has("suppliers")
       ? db.$queryRaw<{ id: string; balance: bigint }[]>(
-          Prisma.sql`SELECT supplier_id AS id,SUM(total_cents::bigint-paid_cents)::bigint AS balance FROM public.purchases WHERE status='received' AND supplier_id IN (SELECT id FROM public.suppliers ORDER BY name,id LIMIT 50 OFFSET ${skip}) GROUP BY supplier_id`,
+          Prisma.sql`SELECT supplier_id AS id,SUM(total_cents-paid_cents) AS balance FROM purchases WHERE status='received' AND supplier_id IN (SELECT id FROM suppliers ORDER BY name,id LIMIT 50 OFFSET ${skip}) GROUP BY supplier_id`,
         )
       : Promise.resolve([]),
     has("menu")
@@ -429,7 +428,7 @@ export async function commerceSnapshot(
             lastVisit: Date | null;
           }[]
         >(
-          Prisma.sql`SELECT c.id,COALESCE(SUM(o.total_cents::bigint-COALESCE(r.amount,0)),0)::bigint AS "lifetimeValue",COUNT(o.id)::bigint AS visits,MAX(o.created_at) AS "lastVisit" FROM (SELECT id FROM public.customers ORDER BY name,id LIMIT 50 OFFSET ${skip}) c LEFT JOIN public.orders o ON o.customer_id=c.id AND o.status<>'cancelled' LEFT JOIN (SELECT order_id,SUM(amount_cents)::bigint AS amount FROM public.returns GROUP BY order_id) r ON r.order_id=o.id GROUP BY c.id`,
+          Prisma.sql`SELECT c.id,COALESCE(SUM(o.total_cents-COALESCE(r.amount,0)),0) AS "lifetimeValue",COUNT(o.id) AS visits,MAX(o.created_at) AS "lastVisit" FROM (SELECT id FROM customers ORDER BY name,id LIMIT 50 OFFSET ${skip}) c LEFT JOIN orders o ON o.customer_id=c.id AND o.status<>'cancelled' LEFT JOIN (SELECT order_id,SUM(amount_cents) AS amount FROM returns GROUP BY order_id) r ON r.order_id=o.id GROUP BY c.id`,
         )
       : Promise.resolve([]),
     has("suppliers", "purchases") ? db.supplier.count() : Promise.resolve(0),
@@ -624,11 +623,6 @@ function serialize<T>(value: T): Serialized<T> {
   return value as Serialized<T>;
 }
 export type CommerceSnapshot = Awaited<ReturnType<typeof commerceSnapshot>>;
-const baseColumns =
-  "id,slug,name,description,price_cents,online_price_cents,discount_type,discount_value,category,condition,published,created_at,gender,brand,image_url,image_index,featured,visibility,archived,product_variants(id,size,color,stock,active)";
-// Supported deployments apply the color/condition migrations before starting this build.
-const colorColumns =
-  ",name_ar,description_ar,color_mode,product_colors(name,name_ar,hex,images,available,position)";
 type StoredColor = {
   name: string;
   name_ar: string;
@@ -648,33 +642,54 @@ function storedImages(value: unknown): ColorImage[] {
     : [];
 }
 async function loadStorefrontCatalog() {
-  const query = (columns: string) =>
-    publicSupabase()
-      .from("products")
-      .select(columns)
-      .eq("visibility", "website_and_pos")
-      .eq("archived", false)
-      .eq("published", true)
-      .order("id", { ascending: true });
-  // PostgREST limits a response to 1,000 rows by default. Explicit pages avoid silently
-  // truncating the shop, while the supported 5,000-product catalog bounds cached memory.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped Supabase client rows
-  const rows: any[] = [];
-  let cursor: string | undefined;
-  for (;;) {
-    let page = query(baseColumns + colorColumns);
-    if (cursor) page = page.gt("id", cursor);
-    const result = await page.range(0, 499);
-    if (result.error)
-      throw new Error("The shared catalog could not be loaded.");
-    rows.push(...(result.data || []));
-    if (rows.length > 5000)
-      throw new CommerceError(
-        "This catalog exceeds the supported 5,000 products.",
-      );
-    if ((result.data || []).length < 500) break;
-    cursor = rows[rows.length - 1].id;
-  }
+  // Published website products only; the supported catalog is bounded at 5,000 products.
+  const products = await db.product.findMany({
+    where: { visibility: "website_and_pos", archived: false, published: true },
+    orderBy: { id: "asc" },
+    take: 5001,
+    include: {
+      variants: { select: { id: true, size: true, color: true, stock: true, active: true } },
+      colorDetails: { select: { name: true, nameAr: true, hex: true, images: true, available: true, position: true } },
+    },
+  });
+  if (products.length > 5000)
+    throw new CommerceError(
+      "This catalog exceeds the supported 5,000 products.",
+    );
+  // Same row shape the mapping below has always used.
+  const rows = products.map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    description: p.description,
+    price_cents: p.price,
+    online_price_cents: p.onlinePrice,
+    discount_type: p.discountType,
+    discount_value: p.discountValue,
+    category: p.category,
+    condition: p.condition,
+    published: p.published,
+    created_at: p.createdAt.toISOString(),
+    gender: p.gender,
+    brand: p.brand,
+    image_url: p.imageUrl,
+    image_index: p.imageIndex,
+    featured: p.featured,
+    visibility: p.visibility,
+    archived: p.archived,
+    product_variants: p.variants,
+    name_ar: p.nameAr,
+    description_ar: p.descriptionAr,
+    color_mode: p.colorMode,
+    product_colors: p.colorDetails.map((c) => ({
+      name: c.name,
+      name_ar: c.nameAr,
+      hex: c.hex,
+      images: c.images,
+      available: c.available,
+      position: c.position,
+    })),
+  }));
   // Cursor pages stay stable when other products are inserted/deleted between reads.
   // Retain the catalog's original newest/date ordering after assembling the bounded set.
   rows.sort(
@@ -788,19 +803,19 @@ async function loadStorefrontCatalog() {
 }
 
 type StorefrontCatalog = Awaited<ReturnType<typeof loadStorefrontCatalog>>;
-let catalogCache: { project: string; revision: string; at: number; value: StorefrontCatalog } | null = null;
+let catalogCache: { revision: string; at: number; value: StorefrontCatalog } | null = null;
 export function clearCatalogCache() {
   catalogCache = null;
   getRequestScope().resources.delete("catalog");
 }
 async function currentCatalog(): Promise<StorefrontCatalog> {
-  const revision = await publicSupabase().from("catalog_revision").select("updated_at").eq("id", 1).single();
-  const key = !revision.error && revision.data ? String(revision.data.updated_at) : null;
-  const project = getServerEnv().SUPABASE_URL || "";
-  if (key && catalogCache?.project === project && catalogCache.revision === key && Date.now() - catalogCache.at < 60000) return catalogCache.value;
+  // Triggers in d1/migrations bump this marker whenever products, variants or colors change.
+  const [revision] = await db.$queryRaw<{ updated_at: string }[]>`SELECT updated_at FROM catalog_revision WHERE id = 1`;
+  const key = revision ? String(revision.updated_at) : null;
+  if (key && catalogCache?.revision === key && Date.now() - catalogCache.at < 60000) return catalogCache.value;
   const value = await loadStorefrontCatalog();
   // Completed public data is safe to reuse. Never retain an in-flight fetch or pool.
-  if (key) catalogCache = { project, revision: key, at: Date.now(), value };
+  if (key) catalogCache = { revision: key, at: Date.now(), value };
   return value;
 }
 // Share only within one request. Pending fetches cannot cross Worker invocations.

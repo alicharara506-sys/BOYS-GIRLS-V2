@@ -1,5 +1,7 @@
 # Operating Boys & Girlz
 
+> **Out of date (December 2026):** this describes the earlier Supabase/Node version. The app now runs only on Cloudflare (Workers, D1, R2, Access). For setup and operations see [cloudflare-setup.md](cloudflare-setup.md).
+
 ## Deployment boundary
 
 Use Node.js 24, `npm ci`, `npm run setup`, `npm run build`, and `npm run start:production`.

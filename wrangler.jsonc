@@ -5,19 +5,28 @@
   "compatibility_date": "2026-12-05",
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "./build/client" },
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "<HYPERDRIVE_ID>",
-      // Offline placeholder only. Override with the local connection variable in .dev.vars.
-      "localConnectionString": "postgresql://fixture:fixture@127.0.0.1:54322/postgres"
-    }
+  // Created by the owner with `wrangler d1 create boys-and-girlz`; paste the printed id here.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "boys-and-girlz", "database_id": "<D1_DATABASE_ID>", "migrations_dir": "d1/migrations" }
   ],
-  "vars": { "NODE_ENV": "production" },
-  "durable_objects": {
-    "bindings": [{ "name": "REQUEST_LIMITER", "class_name": "AttemptRateLimiter" }]
+  // Product photos. Created with `wrangler r2 bucket create boys-and-girlz-images`.
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "boys-and-girlz-images" }],
+  "vars": {
+    "NODE_ENV": "production",
+    // Cloudflare Access team domain and the /admin application's AUD tag (Zero Trust dashboard).
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
   },
-  "migrations": [{ "tag": "rate-limiter-v1", "new_sqlite_classes": ["AttemptRateLimiter"] }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "REQUEST_LIMITER", "class_name": "AttemptRateLimiter" },
+      { "name": "COMMERCE_LOCK", "class_name": "CommerceLock" }
+    ]
+  },
+  "migrations": [
+    { "tag": "rate-limiter-v1", "new_sqlite_classes": ["AttemptRateLimiter"] },
+    { "tag": "commerce-lock-v1", "new_sqlite_classes": ["CommerceLock"] }
+  ],
   "observability": { "enabled": true },
   "upload_source_maps": true
 }

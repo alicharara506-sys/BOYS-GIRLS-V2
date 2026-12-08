@@ -1,9 +1,8 @@
 import { finalPrice } from "../../domain/pricing";
 import { deliveryFeeCents } from "../../domain/delivery";
 import { sha256 } from "../crypto.server";
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-import { Prisma, type Customer } from "#prisma";
-import { db } from "./db.server";
+import { type Customer } from "#prisma";
+import { db, withCommerceLock } from "./db.server";
 import {
   allocate,
   CommerceError,
@@ -12,37 +11,13 @@ import {
   type SaleInput,
   type Settings,
 } from "./rules";
-import { cashEvent, journal, paymentAccount, type Tx } from "./ledger.server";
+import { balancedLines, cashEvent, journal, paymentAccount, type Tx } from "./ledger.server";
 import { offersVariant, saleQuantityLimit } from "../../domain/saleAvailability";
 
+// One save at a time across the shop (see withCommerceLock). D1 has no rollback, so each
+// save must finish every check before its first write.
 export async function atomic<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      return await db.$transaction(work, {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        maxWait: 10000,
-        timeout: 20000,
-      });
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        (error.code === "P2034" ||
-          (error.code === "P2002" &&
-            (/request_key|requestKey/.test(String(error.meta?.target || "")) ||
-              ["Order", "Return"].includes(
-                String(error.meta?.modelName || ""),
-              )))) &&
-        attempt < 3
-      ) {
-        // Give competing writers time to commit before opening a fresh snapshot.
-        // Bounded jitter prevents repeated immediate retries from colliding again.
-        await delay(25 * 2 ** attempt + Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 0x100000000 * 26));
-        continue;
-      }
-      throw error;
-    }
-  }
-  throw new CommerceError("Please try again.");
+  return withCommerceLock(() => work(db));
 }
 export async function settings(tx: Tx = db): Promise<Settings> {
   const record = await tx.setting.findUnique({ where: { key: "shop" } });
@@ -266,18 +241,12 @@ export async function sell(
     promoCode,
     loyaltyValue,
   } = priced;
-  const customer = context?.resolveCustomer
-    ? await context.resolveCustomer()
-    : input.customerId
-      ? await tx.customer.findUnique({ where: { id: input.customerId } })
-      : null;
-  if (input.customerId && !customer)
+  // Every check runs before the first write: D1 cannot undo a half-saved sale.
+  const knownCustomer = input.customerId
+    ? await tx.customer.findUnique({ where: { id: input.customerId } })
+    : null;
+  if (input.customerId && !knownCustomer)
     throw new CommerceError("Customer not found.");
-  if (promoCode)
-    await tx.promo.update({
-      where: { code: promoCode },
-      data: { used: { increment: 1 } },
-    });
   const paid = input.payments.reduce((sum, payment) => sum + payment.amount, 0);
   if ((input.channel === "pos" && paid !== total) || paid > total)
     throw new CommerceError(
@@ -288,29 +257,56 @@ export async function sell(
     .reduce((sum, p) => sum + p.amount, 0);
   if (cash > input.cashTendered)
     throw new CommerceError("Cash tendered is less than the cash payment.");
-  const drawer = cash ? await cashEvent(tx, 0, "Sale", true) : null;
   const credit = input.payments
     .filter((p) => p.method === "credit")
     .reduce((sum, p) => sum + p.amount, 0);
-  if (credit && (!customer || customer.credit < credit))
+  if (credit && (!knownCustomer || knownCustomer.credit < credit))
     throw new CommerceError("Not enough store credit.");
-  for (const payment of input.payments.filter((p) => p.method === "gift")) {
-    const gift = await tx.giftCard.updateMany({
-      where: {
-        code: payment.reference.toUpperCase(),
-        active: true,
-        balance: { gte: payment.amount },
-      },
-      data: { balance: { decrement: payment.amount } },
-    });
-    if (!gift.count)
+  const giftDue = new Map<string, number>();
+  for (const p of input.payments.filter((p) => p.method === "gift")) {
+    const code = p.reference.toUpperCase();
+    giftDue.set(code, (giftDue.get(code) || 0) + p.amount);
+  }
+  for (const [code, amount] of giftDue) {
+    const gift = await tx.giftCard.findUnique({ where: { code } });
+    if (!gift || !gift.active || gift.balance < amount)
       throw new CommerceError(
         "Gift card is invalid or has insufficient balance.",
       );
   }
   const pointsEarned = 0;
+  const journalLines = [
+    ...input.payments.map((p) => ({
+      accountId: paymentAccount(p.method),
+      debit: p.amount,
+    })),
+    { accountId: "1100", debit: total - paid },
+    { accountId: input.channel === "pos" ? "4000" : "4010", credit: net },
+    { accountId: "4020", credit: shipping },
+    { accountId: "5000", debit: cost },
+    { accountId: "1200", credit: cost },
+  ];
+  balancedLines(journalLines);
+  const drawer = cash ? await cashEvent(tx, 0, "Sale", true) : null;
+  const latest = await tx.order.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
+
+  // Writes start here.
+  const customer = context?.resolveCustomer
+    ? await context.resolveCustomer()
+    : knownCustomer;
+  if (promoCode)
+    await tx.promo.update({
+      where: { code: promoCode },
+      data: { used: { increment: 1 } },
+    });
+  for (const [code, amount] of giftDue)
+    await tx.giftCard.update({
+      where: { code },
+      data: { balance: { decrement: amount } },
+    });
   const order = await tx.order.create({
     data: {
+      number: (latest?.number ?? 0) + 1,
       requestKey: input.requestKey,
       requestFingerprint: fingerprint,
       paymentMethod:
@@ -401,22 +397,7 @@ export async function sell(
       },
     });
   }
-  await journal(
-    tx,
-    `sale:${order.id}`,
-    `BG-${order.number} · ${input.channel}`,
-    [
-      ...input.payments.map((p) => ({
-        accountId: paymentAccount(p.method),
-        debit: p.amount,
-      })),
-      { accountId: "1100", debit: total - paid },
-      { accountId: input.channel === "pos" ? "4000" : "4010", credit: net },
-      { accountId: "4020", credit: shipping },
-      { accountId: "5000", debit: cost },
-      { accountId: "1200", credit: cost },
-    ],
-  );
+  await journal(tx, `sale:${order.id}`, `BG-${order.number} · ${input.channel}`, journalLines);
   return order;
 }
 

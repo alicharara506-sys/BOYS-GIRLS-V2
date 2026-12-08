@@ -2,27 +2,30 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { AppLoadContext } from "react-router";
 
 export interface ServerEnv {
-  SUPABASE_URL?: string;
-  SUPABASE_ANON_KEY?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
-  DATABASE_URL?: string;
-  BNG_ADMIN_EMAIL?: string;
-  BNG_LOCAL_SUPABASE?: string;
   NODE_ENV?: string;
-  HYPERDRIVE?: { connectionString: string };
+  DB?: D1Database;
+  IMAGES?: R2Bucket;
   REQUEST_LIMITER?: DurableObjectNamespace;
-  NODE_DATABASE_OPTIONS?: { connectionString: string; ssl?: false | { ca: string; rejectUnauthorized: boolean } };
+  COMMERCE_LOCK?: DurableObjectNamespace;
+  // Cloudflare Access guards /admin: team domain (e.g. olon.cloudflareaccess.com) and app AUD tag.
+  ACCESS_TEAM_DOMAIN?: string;
+  ACCESS_AUD?: string;
+  // Local development only: sign in as this email without Access (ignored in production).
+  BNG_DEV_ADMIN_EMAIL?: string;
+  // Server-only key that signs checkout quotes.
+  QUOTE_SECRET?: string;
 }
 export type RequestScope = {
-  runtime: "worker" | "node";
+  runtime: "worker";
   env: ServerEnv;
   resources: Map<string, unknown>;
   cleanup: Set<() => Promise<void>>;
 };
 // The storage holds request state, never a cross-request database client or socket.
 const requests = new AsyncLocalStorage<RequestScope>();
-export async function runNodeRequest<T>(env: ServerEnv, work: () => Promise<T>) {
-  const scope: RequestScope = { runtime: "node", env, resources: new Map(), cleanup: new Set() };
+// Runs work inside a request scope outside the Worker fetch handler (tests and scripts).
+export async function runInRequest<T>(env: ServerEnv, work: () => Promise<T>) {
+  const scope: RequestScope = { runtime: "worker", env, resources: new Map(), cleanup: new Set() };
   return requests.run(scope, async () => {
     try { return await work(); }
     finally { await Promise.allSettled([...scope.cleanup].map((cleanup) => cleanup())); }
@@ -68,13 +71,4 @@ export async function withServerEnv(env: ServerEnv, work: () => Promise<Response
       return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
     } catch (error) { await close(); throw error; }
   });
-}
-
-export function isLocalSupabase(url: string, env = getServerEnv()) {
-  try {
-    const parsed = new URL(url);
-    return env.BNG_LOCAL_SUPABASE === "true" && env.NODE_ENV !== "production" &&
-      parsed.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname) &&
-      !parsed.username && !parsed.password && parsed.pathname === "/" && !parsed.search && !parsed.hash;
-  } catch { return false; }
 }

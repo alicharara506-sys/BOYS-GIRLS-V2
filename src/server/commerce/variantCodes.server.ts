@@ -4,10 +4,11 @@ import type { Tx } from "./ledger.server";
 import { CommerceError } from "./rules";
 
 // Both fields can reach the scanner, including on a physical label kept after retirement.
+const space = Prisma.raw("' ' || char(9) || char(10) || char(11) || char(12) || char(13)");
 const variantAliases = Prisma.sql`
-  SELECT v.id, lower(regexp_replace(alias.value, '^[[:space:]]+|[[:space:]]+$', '', 'g')) AS code
-  FROM public.product_variants v
-  CROSS JOIN LATERAL (VALUES (v.sku), (v.barcode)) AS alias(value)
+  SELECT id, lower(trim(sku, ${space})) AS code FROM product_variants
+  UNION ALL
+  SELECT id, lower(trim(barcode, ${space})) AS code FROM product_variants
 `;
 
 export async function ambiguousVariantCodes(tx: Tx): Promise<string[]> {

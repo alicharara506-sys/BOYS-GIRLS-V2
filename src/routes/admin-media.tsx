@@ -29,7 +29,7 @@ export async function action({ request }: ActionFunctionArgs) {
       if (!mediaFilename.test(file)) return json({ error: "Unknown photo." }, 400);
       const pattern = `%${file}%`;
       const inProducts = await db.product.count({ where: { imageUrl: { contains: file } } });
-      const inColors = ((await db.$queryRaw`SELECT count(*)::int AS n FROM public.product_colors WHERE images::text LIKE ${pattern}`) as { n: number }[])[0]?.n || 0;
+      const inColors = ((await db.$queryRaw`SELECT count(*) AS n FROM product_colors WHERE images LIKE ${pattern}`) as { n: number | bigint }[])[0]?.n || 0;
       if (!inProducts && !inColors) await removeFailedUpload(file);
       return json({ removed: !inProducts && !inColors });
     }

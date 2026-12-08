@@ -1,5 +1,7 @@
 # Boys & Girlz — Remediation engineering report
 
+> **Out of date (December 2026):** this describes the earlier Supabase/Node version. The app now runs only on Cloudflare (Workers, D1, R2, Access). For setup and operations see [cloudflare-setup.md](cloudflare-setup.md).
+
 Date: 19 November 2026, Asia/Beirut. Repository: `BOYS-GIRLZ-WEB-APP-`.
 
 ## 1. Executive summary

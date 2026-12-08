@@ -200,7 +200,7 @@ export default function CommerceApp({
           <div className="co-sidebar-bottom">
             <div className="co-local-card">
               <span className="co-online-dot" /> Connected shop
-              <small>Supabase · shared inventory</small>
+              <small>Cloudflare · shared inventory</small>
             </div>
             <Form action="/admin/logout" method="post">
               <input type="hidden" name="csrfToken" value={csrfToken} />

@@ -28,13 +28,9 @@ export const accounts = [
 export const paymentAccount = (method: string) =>
   ({ cash: "1000", whish: "1020", credit: "2200", gift: "2210" })[method] ||
   "1000";
-export async function journal(
-  tx: Tx,
-  reference: string,
-  memo: string,
-  lines: { accountId: string; debit?: number; credit?: number }[],
-  date = new Date(),
-) {
+type JournalLines = { accountId: string; debit?: number; credit?: number }[];
+// Pure check, so callers can validate an entry before their first write (D1 has no rollback).
+export function balancedLines(lines: JournalLines) {
   const clean = lines
     .filter((line) => line.debit || line.credit)
     .map((line) => ({
@@ -56,6 +52,16 @@ export async function journal(
     throw new CommerceError(
       "The accounting entry did not balance. Nothing was saved.",
     );
+  return clean;
+}
+export async function journal(
+  tx: Tx,
+  reference: string,
+  memo: string,
+  lines: JournalLines,
+  date = new Date(),
+) {
+  const clean = balancedLines(lines);
   if (!clean.length) return;
   await tx.journal.create({
     data: { reference, memo, date, lines: { create: clean } },

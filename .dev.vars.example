@@ -1,7 +1,6 @@
-SUPABASE_URL=
-SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-DATABASE_URL=
-BNG_ADMIN_EMAIL=
-CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=
-NODE_ENV=
+# Local development only (`npm run dev`). Copy to .dev.vars; never commit it.
+NODE_ENV=development
+# Sign in to /admin locally without Cloudflare Access. Ignored in production.
+BNG_DEV_ADMIN_EMAIL=owner@example.com
+# Any long random string locally; set the real one with `wrangler secret put QUOTE_SECRET`.
+QUOTE_SECRET=local-development-quote-secret

@@ -1,6 +1,6 @@
 # Owner workflows
 
-The complete app uses one Supabase project, USD, no VAT/sales tax, and the repository's Boys & Girlz logo and centralized theme tokens.
+The complete app uses one Cloudflare account (Workers, D1 database, R2 photos, Access sign-in), USD, no VAT/sales tax, and the repository's Boys & Girlz logo and centralized theme tokens.
 
 Products have editable cost, separate channel prices, amount/percentage discounts, a shop and category, age/color variants, SKUs/barcodes, images and either website_and_pos or pos_only visibility. Add a shop or category inline without resetting product inputs. The public catalog queries with the anon key; both row policies and column grants protect it. Product discounts use one shared cents-based pricing function.
 
@@ -10,7 +10,7 @@ Overview has Sales, Expenses, Liabilities, COGS, Gross Profit and Net Profit. Ea
 
 Expenses, liabilities, supplier purchase/receipt/payment flows, returns/exchanges, receipts/packing slips, CSV/PDF printing and cash reconciliation remain connected to the shared records. Sales, stock movements, payments, credit and journal entries use serializable transactions. Exchanges roll back together. Negative-stock receipts and purchases avoid division by zero in cost valuation.
 
-Customer profiles record normalized phone numbers, children, tags, history and consent. Loyalty columns remain for compatibility; earning and redemption are disabled. WhatsApp campaign composition is available globally or on a customer profile. A real business WhatsApp account must be QR-linked before sending. Session keys, campaigns and per-recipient pending/sent/failed statuses persist in Supabase. The worker claims recipients transactionally, rechecks consent, excludes demo contacts, sends at a conservative jittered interval, and supports explicit retry. A sent status means the transport accepted the message; it does not imply the customer read it. A connection loss or restart never fabricates a delivery result. Uncertain attempts are surfaced for review before retry.
+Customer profiles record normalized phone numbers, children, tags, history and consent. Loyalty columns remain for compatibility; earning and redemption are disabled. WhatsApp campaign composition is available globally or on a customer profile. A real business WhatsApp account must be QR-linked before sending. Session keys, campaigns and per-recipient pending/sent/failed statuses persist in the D1 database. The worker claims recipients transactionally, rechecks consent, excludes demo contacts, sends at a conservative jittered interval, and supports explicit retry. A sent status means the transport accepted the message; it does not imply the customer read it. A connection loss or restart never fabricates a delivery result. Uncertain attempts are surfaced for review before retry.
 
 The server must remain running for the WhatsApp worker and linked-device connection. No messaging provider subscription is used. The optional sample-data seed is not run automatically; it never provides a real broadcast test list.
 

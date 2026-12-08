@@ -1,7 +1,6 @@
-import { storageSupabase } from "./supabase.server";
+import { getServerEnv } from "./env.server";
 import { imageHeader, MAX_STORED_BYTES, MAX_PHOTO_SIDE } from "../domain/image";
 import { readFormBody } from "./request-body.server";
-import { routePathname } from "../domain/routePathname.mjs";
 
 // The browser accepts camera originals up to 15 MB and sends prepared bytes below
 // the bucket limit. Enforce the smaller limit again before buffering or storing.
@@ -10,13 +9,8 @@ export const mediaFilename =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpg|webp|gif)$/;
 
 export async function readAdminForm(request: Request): Promise<FormData> {
-  const path = routePathname(new URL(request.url).pathname)
-    .replace(/\/+$/, "")
-    .toLowerCase();
   const limit =
-    path === "/admin/login"
-      ? 16 * 1024
-      : request.headers.get("content-type")?.startsWith("multipart/form-data")
+    request.headers.get("content-type")?.startsWith("multipart/form-data")
         ? MAX_UPLOAD + 1024 * 1024
         : 1024 * 1024;
   return readFormBody(request, limit);
@@ -45,19 +39,34 @@ export async function saveAdminImage(
     }
   }
   const filename = `${crypto.randomUUID()}.${extension}`;
-  const bucket = storageSupabase().storage.from("product-images");
-  const { error } = await bucket.upload(filename, bytes, {
-    contentType: `image/${extension}`,
-    upsert: false,
-  });
-  if (error) throw new Error("Image upload failed.");
-  return { url: bucket.getPublicUrl(filename).data.publicUrl, file: filename };
+  await images().put(filename, bytes, { httpMetadata: { contentType: `image/${extension}` } });
+  // Served by the Worker from R2 (see workers/app.ts), on the shop's own domain.
+  return { url: `/media/${filename}`, file: filename };
+}
+
+function images() {
+  const bucket = getServerEnv().IMAGES;
+  if (!bucket) throw new Error("The R2 photo bucket (IMAGES) is not configured.");
+  return bucket;
 }
 
 export async function removeFailedUpload(path: string) {
-  const { error } = await storageSupabase()
-    .storage.from("product-images")
-    .remove([path]);
-  if (error)
-    throw new Error("The photo could not be removed. Please try again.");
+  if (!mediaFilename.test(path)) return;
+  await images().delete(path);
+}
+
+// Public photo delivery: only names this app generates, immutable once uploaded.
+export async function serveMedia(pathname: string, bucket: R2Bucket | undefined) {
+  const name = pathname.slice("/media/".length);
+  if (!bucket || !mediaFilename.test(name)) return null;
+  const object = await bucket.get(name);
+  if (!object) return new Response("Not found", { status: 404 });
+  return new Response(object.body, {
+    headers: {
+      "Content-Type": object.httpMetadata?.contentType || "application/octet-stream",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+      ETag: object.httpEtag,
+    },
+  });
 }

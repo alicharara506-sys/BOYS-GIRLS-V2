@@ -4,15 +4,16 @@ generator client {
   runtime  = "cloudflare"
 }
 
-// Preserve the Node host and Node-based integration tools during the draft cutover.
+// Node client for tests and scripts that run outside the Worker (same D1/SQLite schema).
 generator nodeClient {
   provider = "prisma-client"
   output   = "../src/generated/prisma-node"
   runtime  = "nodejs"
 }
 
+// Cloudflare D1. Migrations live in d1/migrations and are applied with wrangler.
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
 }
 
 model Product {
@@ -68,8 +69,8 @@ model ProductColor {
   images    Json     @default("[]")
   available Boolean  @default(true)
   position  Int      @default(0)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@unique([productId, name])
   @@index([productId, position])
@@ -103,7 +104,7 @@ model Customer {
   phone           String              @unique
   email           String              @default("")
   address         String              @default("")
-  tags            String[]            @default([])
+  tags            Json                @default("[]")
   points          Int                 @default(0)
   credit          Int                 @default(0) @map("credit_cents")
   consentWhatsapp Boolean             @default(true) @map("consent_whatsapp")
@@ -136,7 +137,7 @@ model Order {
   paymentMethod String @default("cash") @map("payment_method")
   shopId String? @map("shop_id")
   id           String      @id @default(cuid())
-  number       Int         @unique @default(autoincrement())
+  number       Int         @unique
   requestKey   String      @unique @map("request_key")
   requestFingerprint String? @map("request_fingerprint")
   channel      String
@@ -308,7 +309,7 @@ model Supplier {
 
 model Purchase {
   id            String            @id @default(cuid())
-  number        Int               @unique @default(autoincrement())
+  number        Int               @unique
   supplierId    String            @map("supplier_id")
   supplier      Supplier          @relation(fields: [supplierId], references: [id])
   status        String            @default("ordered")
@@ -530,7 +531,7 @@ model CampaignRecipient {
 }
 
 model Owner {
-  id        String   @id @db.Uuid
+  id        String   @id
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 

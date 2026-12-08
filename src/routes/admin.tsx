@@ -1,20 +1,15 @@
-import { getServerEnv } from "../server/env.server";
 import {
   data,
   isRouteErrorResponse,
   Link,
   redirect,
-  useActionData,
   useLoaderData,
   useRouteError,
 } from "react-router";
 import { ZodError } from "zod";
-import { AdminLogin } from "../admin/AdminLogin";
 import CommerceApp from "../admin/commerce/CommerceApp";
 import {
   adminHeaders,
-  getLoginState,
-  loginAdmin,
   logoutAdmin,
   requireAdmin,
   requireAdminMutation,
@@ -61,31 +56,14 @@ export const headers: Route.HeadersFunction = ({
     for (const cookie of source.getSetCookie()) h.append("Set-Cookie", cookie);
   return h;
 };
-export async function loader({ request, context }: Route.LoaderArgs) {
-  const env = getServerEnv(context);
+export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const path = routePathname(url.pathname).replace(/\/+$/, "");
-  if (path.toLowerCase() === "/admin/login") {
-    const state = await getLoginState(request);
-    if (state.email) throw redirect("/admin", { headers: state.headers });
-    return data(
-      {
-        login: true as const,
-        ...state,
-        headers: undefined,
-        // Prefills the email on a local copy only; the live sign-in page never shows it.
-        localEmail:
-          env.NODE_ENV === "production"
-            ? ""
-            : env.BNG_ADMIN_EMAIL || "",
-      },
-      { headers: state.headers },
-    );
-  }
+  // Cloudflare Access signs the owner in before /admin; the old login page just forwards there.
+  if (path.toLowerCase() === "/admin/login") throw redirect("/admin");
   const user = await requireAdmin(request);
   return data(
     {
-      login: false as const,
       snapshot: await commerceSnapshot(
         url.searchParams.get("from") || undefined,
         url.searchParams.get("to") || undefined,
@@ -117,7 +95,6 @@ export async function action({ request }: Route.ActionArgs) {
     .toLowerCase();
   if (path === "/admin/logout") return logoutAdmin(request);
   const form = await readAdminForm(request);
-  if (path === "/admin/login") return loginAdmin(request, form);
   const user = await requireAdminMutation(request, form);
   let uploaded: Awaited<ReturnType<typeof saveAdminImage>> = null;
   try {
@@ -168,14 +145,7 @@ export async function action({ request }: Route.ActionArgs) {
 }
 export default function AdminRoute() {
   const state = useLoaderData<typeof loader>();
-  const result = useActionData<{ csrfToken?: string }>();
-  return state.login ? (
-    <AdminLogin
-      csrfToken={result?.csrfToken || state.csrfToken}
-      configured={state.configured}
-      localEmail={state.localEmail}
-    />
-  ) : (
+  return (
     <CommerceApp
       snapshot={state.snapshot}
       csrfToken={state.csrfToken}
@@ -189,11 +159,11 @@ export function ErrorBoundary() {
     <main className="bg-admin bg-admin-error">
       <h1>
         {isRouteErrorResponse(error) && error.status === 403
-          ? "Please refresh and sign in again."
+          ? "Please sign in again through Cloudflare Access."
           : "The admin page could not be loaded."}
       </h1>
-      <p>Check your Supabase connection and sign-in details.</p>
-      <Link to="/admin/login">Return to sign in</Link>
+      <p>Reload the page. If it keeps happening, check the shop's Cloudflare setup.</p>
+      <Link to="/admin">Try again</Link>
     </main>
   );
 }
