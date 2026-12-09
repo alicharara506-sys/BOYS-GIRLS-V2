@@ -27,6 +27,12 @@ Open the address that `npm run dev` prints. `/admin` signs you in as `BNG_DEV_AD
 
 ## First deployment
 
+The shop runs on **the shop's own Cloudflare account**, not the developer's:
+
+1. The shop signs up at cloudflare.com with a long-term business email, adds its payment card (Workers Paid) and turns on two-factor sign-in.
+2. The shop invites the developer under **Manage Account → Members** with the **Administrator** role, and stays Super Administrator.
+3. The developer accepts, then runs the steps below with `npx wrangler login` on their own login, choosing the shop's account when asked.
+
 Run these in the project folder after `npx wrangler login`.
 
 1. Create the database: `npx wrangler d1 create boys-and-girlz`. Paste the printed `database_id` into `wrangler.jsonc` in place of `<D1_DATABASE_ID>`.
