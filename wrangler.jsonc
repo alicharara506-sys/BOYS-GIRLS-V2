@@ -5,6 +5,11 @@
   "compatibility_date": "2026-12-05",
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "./build/client" },
+  // Needs boysandgirlz.com active as a zone in the shop's Cloudflare account (nameservers moved from GoDaddy).
+  "routes": [
+    { "pattern": "boysandgirlz.com", "custom_domain": true },
+    { "pattern": "www.boysandgirlz.com", "custom_domain": true }
+  ],
   // Created by the owner with `wrangler d1 create boys-and-girlz`; paste the printed id here.
   "d1_databases": [
     { "binding": "DB", "database_name": "boys-and-girlz", "database_id": "<D1_DATABASE_ID>", "migrations_dir": "d1/migrations" }
