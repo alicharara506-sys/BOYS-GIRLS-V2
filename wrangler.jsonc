@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "boys-and-girlz",
+  // The shop's own Cloudflare account, so wrangler never deploys to Olon's account by mistake.
+  "account_id": "4c1adb608b9afa57a24f626f67068bbe",
   "main": "workers/app.ts",
   "compatibility_date": "2026-12-05",
   "compatibility_flags": ["nodejs_compat"],
