@@ -21,8 +21,8 @@
   "vars": {
     "NODE_ENV": "production",
     // Cloudflare Access team domain and the /admin application's AUD tag (Zero Trust dashboard).
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    "ACCESS_TEAM_DOMAIN": "holy-poetry-aa7d.cloudflareaccess.com",
+    "ACCESS_AUD": "a939c21c660d9ecb8534e46870df6d99e94ba5c0e3563aa1bc7d2fde2e13ac57"
   },
   "durable_objects": {
     "bindings": [
