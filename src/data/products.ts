@@ -39,6 +39,8 @@ export interface Product {
   // before color details existed have none and keep their single photo.
   colorMode?: ColorMode;
   colorVariants?: ProductColor[];
+  // Units in stock per "color::size", counted up to 10.
+  stock?: Record<string, number>;
 }
 
 export function newestFirst(a: Pick<Product, "id" | "createdAt">, b: Pick<Product, "id" | "createdAt">): number {

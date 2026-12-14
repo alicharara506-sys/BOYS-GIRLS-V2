@@ -15,7 +15,7 @@ import {
 import type { CommerceSnapshot } from "../../server/commerce/queries.server";
 import { Badge, Empty, Feedback, HistoryPagination, Modal, usd, useCommand } from "./ui";
 import { finalPrice } from "../../domain/pricing";
-import { offersVariant, saleQuantityLimit } from "../../domain/saleAvailability";
+import { MAX_SALE_QUANTITY, offersVariant, saleQuantityLimit } from "../../domain/saleAvailability";
 import { normalizeVariantCode } from "../../domain/variantCodes";
 import { deliveryFeeCents } from "../../domain/delivery";
 import type { OwnerSaleQuote } from "../../server/commerce/adapters.server";
@@ -172,7 +172,7 @@ export default function POS({ data }: { data: CommerceSnapshot }) {
   }, [park.data]);
   const quantityLimit = (variantId: string, quickSale?: boolean) => {
     const variant = byId.get(variantId);
-    if (!variant) return quickSale && !online ? saleQuantityLimit(0, false) : 0;
+    if (!variant) return quickSale && !online ? MAX_SALE_QUANTITY : 0;
     return offersVariant(variant.product, variant.color, online)
       ? saleQuantityLimit(variant.stock, online)
       : 0;
@@ -721,9 +721,7 @@ export default function POS({ data }: { data: CommerceSnapshot }) {
                 <strong>{v.size}</strong>
                 <span>{v.color}</span>
                 <small>
-                  {v.stock <= 0
-                    ? online ? "Out of stock" : "Out of stock — selling allowed"
-                    : `${v.stock} in stock`}
+                  {v.stock <= 0 ? "Out of stock" : `${v.stock} in stock`}
                 </small>
               </button>
             ))}

@@ -24,6 +24,7 @@ export function offersVariant(
   );
 }
 
+// Nobody can buy more of a size than is in stock, in the shop or online; online orders also stop at 10.
 export function saleQuantityLimit(stock: number, online: boolean) {
-  return online ? Math.max(0, Math.min(10, stock)) : MAX_SALE_QUANTITY;
+  return Math.max(0, Math.min(online ? 10 : MAX_SALE_QUANTITY, stock));
 }

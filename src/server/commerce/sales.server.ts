@@ -356,13 +356,9 @@ export async function sell(
   });
   for (const line of lines) {
     if (!line.variantId) continue;
-    // Online orders can only take what is on the shelf. The POS may still sell below zero, since
-    // the item is physically in the customer's hands (see docs/commerce-admin.md).
+    // No sale, online or in the shop, can take more than is on the shelf (the owner's rule).
     const changed = await tx.variant.updateMany({
-      where:
-        input.channel === "online"
-          ? { id: line.variantId, stock: { gte: line.quantity } }
-          : { id: line.variantId },
+      where: { id: line.variantId, stock: { gte: line.quantity } },
       data: { stock: { decrement: line.quantity } },
     });
     if (!changed.count)

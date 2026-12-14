@@ -14,6 +14,7 @@ import {
   calculateTotals,
   canAddToCart,
   initialState,
+  quantityLimit,
   restoreStore,
   storeReducer,
   type Action,
@@ -96,6 +97,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!current || !canAddToCart(current, size, color)) {
       notify(t("This selection is no longer available. Please choose another size or color."));
       return false;
+    }
+    const limit = quantityLimit(current, size, color);
+    const inBag = visibleState.cart.find((i) => i.productId === p.id && i.size === size && i.color === color)?.quantity ?? 0;
+    if (inBag + quantity > limit) {
+      notify(language === "ar" ? `المتوفّر من هذا المقاس ${limit} فقط` : `Only ${limit} left in this size`);
+      if (inBag >= limit) return false;
+      quantity = limit - inBag;
     }
     dispatch({ type: "ADD", item: { productId: p.id, size, color, quantity } });
     notify(language === "ar" ? `أُضيف ${t(p.name)} إلى السلّة` : `${p.name} added to your bag`);

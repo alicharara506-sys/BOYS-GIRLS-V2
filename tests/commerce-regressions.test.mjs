@@ -183,10 +183,13 @@ test("successful request-key retries recover before catalog validation and rejec
     /different order/,
   );
 });
-test("same-key POS retry is payload-bound and preserves negative stock policy", async () => {
-  const f = commerceFixture({ stock: 0 });
+test("same-key POS retry is payload-bound and the POS never sells beyond stock", async () => {
+  const empty = commerceFixture({ stock: 0 });
+  await assert.rejects(() => sell(empty.tx, orderInput), /no longer available/);
+  assert.equal(empty.state.variant.stock, 0);
+  const f = commerceFixture({ stock: 2 });
   const order = await sell(f.tx, orderInput);
-  assert.equal(f.state.variant.stock, -2);
+  assert.equal(f.state.variant.stock, 0);
   assert.equal((await sell(f.tx, orderInput)).id, order.id);
   await assert.rejects(
     () => sell(f.tx, { ...orderInput, note: "different" }),

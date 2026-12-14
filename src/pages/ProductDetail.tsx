@@ -32,7 +32,7 @@ import { CountingMoney, Quantity } from "./Cart";
 import { ProductImage } from "../components/ProductCard";
 import { SplitTitle } from "../components/HeroSection";
 import { useReducedMotion } from "../hooks/useExperience";
-import { canAddToCart, reconcileSelection } from "../state/storeCore";
+import { canAddToCart, quantityLimit, reconcileSelection } from "../state/storeCore";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -88,6 +88,9 @@ function ProductContent({ product: p }: { product: Product }) {
   const [showBar, setShowBar] = useState(false);
   const purchaseRef = useRef<HTMLDivElement>(null);
   const relatedRef = useRef<HTMLElement>(null);
+  // Never offer more than is in stock for the chosen size and color.
+  const maxQuantity = Math.max(1, quantityLimit(p, size, color));
+  useEffect(() => { setQuantity((q) => Math.min(q, maxQuantity)); }, [maxQuantity]);
   const soldOut = !canAddToCart(p, size, color) || (p.productType === "shoes" && p.sizes.length === 0);
   const unavailableLabel = colorOut
     ? language === "ar" ? "هذا اللون غير متوفر حالياً" : "This color is out of stock"
@@ -210,7 +213,7 @@ function ProductContent({ product: p }: { product: Product }) {
             </div>
           </fieldset>}
           <div className="purchase-row" ref={purchaseRef}>
-            <Quantity value={quantity} onChange={setQuantity} />
+            <Quantity value={quantity} onChange={setQuantity} max={maxQuantity} />
             <button
               className={`bh-cta add-main ${added ? "is-added" : ""}`}
               disabled={soldOut}

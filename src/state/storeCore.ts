@@ -77,7 +77,14 @@ export type CatalogEntry = {
   colors: string[];
   available?: boolean;
   colorVariants?: { name: string; available: boolean; sizes?: string[] }[];
+  // Units in stock per "color::size", counted up to 10. Missing for products without stock data.
+  stock?: Record<string, number>;
 };
+// The most of one size and color a customer can have in the bag: what is in stock, at most 10.
+export function quantityLimit(product: CatalogEntry | undefined, size: string, color: string): number {
+  const inStock = product?.stock?.[`${color}::${size}`];
+  return Math.max(0, Math.min(10, inStock ?? 10));
+}
 // A line can be added only for a sellable product, one of its sizes and one of its colors that
 // is not out of stock. Each color is checked on its own: one color being out of stock never
 // blocks the others.
@@ -140,8 +147,9 @@ export function restoreStore(
         productId: i.productId,
         size: i.size,
         color: i.color,
-        quantity: clamp(i.quantity),
-      }));
+        quantity: Math.min(clamp(i.quantity), quantityLimit(known.get(i.productId), i.size, i.color)),
+      }))
+      .filter((i: CartItem) => i.quantity > 0);
     return {
       cart,
       wishlist: [

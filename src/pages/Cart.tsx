@@ -11,7 +11,7 @@ import {
   LockKeyhole,
 } from "lucide-react";
 import { useStore } from "../state/Store";
-import { itemKey, type CartItem } from "../state/storeCore";
+import { itemKey, quantityLimit, type CartItem } from "../state/storeCore";
 import { money } from "../data/products";
 import { useCatalog } from "../state/Catalog";
 import { ProductImage } from "../components/ProductCard";
@@ -58,10 +58,12 @@ export function Quantity({
   value,
   onChange,
   label = "Quantity",
+  max = 10,
 }: {
   value: number;
   onChange: (v: number) => void;
   label?: string;
+  max?: number;
 }) {
   const { language, t } = useLocale();
   return (
@@ -77,7 +79,7 @@ export function Quantity({
       <output aria-live="polite"><span key={value} className="qty-flip">{value}</span></output>
       <button
         aria-label={language === "ar" ? `زيادة ${t(label)}` : `Increase ${label.toLowerCase()}`}
-        disabled={value >= 10}
+        disabled={value >= max}
         onClick={() => onChange(value + 1)}
         type="button"
       >
@@ -125,6 +127,7 @@ export function CartLine({
               dispatch({ type: "QUANTITY", key: itemKey(item), quantity })
             }
             label={language === "ar" ? `كمية ${t(p.name)}` : `${p.name} quantity`}
+            max={quantityLimit(p, item.size, item.color)}
           />
           <button
             className="remove-link"

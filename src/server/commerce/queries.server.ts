@@ -797,6 +797,8 @@ async function loadStorefrontCatalog() {
             ? ("single" as const)
             : ("multiple" as const),
         colorVariants,
+        // Capped at 10 so the public catalog never shows the shop's full stock counts.
+        stock: Object.fromEntries(variants.map((v) => [`${v.color}::${v.size}`, Math.max(0, Math.min(10, v.stock))])),
       };
     }),
   };
