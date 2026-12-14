@@ -114,7 +114,8 @@ export default function HeroSection() {
   const touching = useRef(false);
   useEffect(() => {
     const stage = stageRef.current;
-    if (!stage || reduceMotion || !window.matchMedia("(hover: none)").matches) return;
+    // Reduced motion (on by default on many Android phones) keeps the touch- and tilt-driven lean; only the self-running sway stops.
+    if (!stage || !window.matchMedia("(hover: none)").matches) return;
     const lean = (x: number, y: number) => {
       const clamp = (v: number) => Math.max(-0.5, Math.min(0.5, v)).toFixed(3);
       stage.style.setProperty("--px", clamp(x));
@@ -144,7 +145,7 @@ export default function HeroSection() {
       }
       frame = requestAnimationFrame(sway);
     };
-    frame = requestAnimationFrame(sway);
+    if (!reduceMotion) frame = requestAnimationFrame(sway);
     return () => {
       cancelAnimationFrame(frame);
       watch.disconnect();
@@ -155,7 +156,7 @@ export default function HeroSection() {
   // Both characters lean toward the cursor, or the finger, for depth.
   const follow = (event: PointerEvent<HTMLDivElement>) => {
     const stage = stageRef.current;
-    if (!stage || reduceMotion) return;
+    if (!stage) return;
     if (event.pointerType !== "mouse") touching.current = true;
     const box = stage.getBoundingClientRect();
     stage.style.setProperty("--px", ((event.clientX - box.left) / box.width - 0.5).toFixed(3));

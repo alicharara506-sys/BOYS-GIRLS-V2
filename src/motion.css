@@ -9,6 +9,10 @@
   }
   .pc-tilt, .home-feature { transform: none !important; }
   .route-depth-reveal { display: none; }
+  /* Calmer, not dead: a tap still makes a character jump and the lean still eases, since the visitor started it. */
+  .play-hit.is-jump, .play-hit.is-jump + .play-shadow { animation-duration: .9s !important; }
+  .play-hit.is-hop, .play-hit.is-hop + .play-shadow { animation-duration: .7s !important; }
+  .play-lean { transition-duration: .5s !important; }
 }
 
 .loading-stage { isolation: isolate; }
