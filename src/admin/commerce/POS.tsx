@@ -756,7 +756,6 @@ export default function POS({ data }: { data: CommerceSnapshot }) {
         >
           <div className="co-payment-total">
             {usd(total)}
-            <small>USD · no tax</small>
           </div>
           <Feedback data={cmd.data} />
           {payments.map((p, i) => (

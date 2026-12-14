@@ -235,14 +235,11 @@ export default function CommerceApp({
               </span>
             </div>
           </header>
-          <div className="co-demo-banner">
-            <span>
-              {snapshot.settings.demo
-                ? "SAMPLE DATA · TEST SALES"
-                : "BOYS & GIRLZ"}
-            </span>{" "}
-            One shop. One stock pool. USD prices with no tax. Cash and Whish.
-          </div>
+          {snapshot.settings.demo && (
+            <div className="co-demo-banner">
+              <span>SAMPLE DATA · TEST SALES</span>
+            </div>
+          )}
           <main className="co-main" id="admin-main">
             <fieldset
               className="co-interactive"

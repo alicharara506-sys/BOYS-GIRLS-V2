@@ -763,7 +763,6 @@ export function Inventory({ data }: Props) {
     <>
       <div className="co-page-head">
         <div>
-          <p className="co-eyebrow">ONE STOCK POOL, EVERY CHANNEL</p>
           <h1>
             Inventory<span>.</span>
           </h1>

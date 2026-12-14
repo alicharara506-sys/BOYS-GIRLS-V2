@@ -1096,9 +1096,6 @@ export function ShopSettings({ data }: Props) {
           <h1>
             Settings<span>.</span>
           </h1>
-          <p>
-            One owner · one shop · USD · no tax. No roles or user management.
-          </p>
         </div>
       </div>
       <CommandForm
