@@ -1,20 +1,5 @@
 /* Motion is layered over the approved storefront layout. */
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-  .pc-tilt, .home-feature { transform: none !important; }
-  .route-depth-reveal { display: none; }
-  /* Calmer, not dead: a tap still makes a character jump and the lean still eases, since the visitor started it. */
-  .play-hit.is-jump, .play-hit.is-jump + .play-shadow { animation-duration: .9s !important; }
-  .play-hit.is-hop, .play-hit.is-hop + .play-shadow { animation-duration: .7s !important; }
-  .play-lean { transition-duration: .5s !important; }
-}
-
 .loading-stage { isolation: isolate; }
 .loading-logo-scene { position: relative; z-index: 1; display: block; animation: loadingLogoReveal 1.2s cubic-bezier(.2,.8,.2,1) both; }
 .loading-orbit { position: absolute; z-index: -1; display: block; width: 210px; height: 210px; border-radius: 52% 48% 63% 37% / 43% 55% 45% 57%; filter: blur(1px); opacity: .65; }
