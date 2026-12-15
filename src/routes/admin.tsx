@@ -81,6 +81,7 @@ export async function loader({ request }: Route.LoaderArgs) {
           channel: url.searchParams.get("channel") || "all",
           status: url.searchParams.get("status") || "all",
           lowStock: url.searchParams.get("low") === "1",
+          labels: url.searchParams.get("labels") === "1",
         },
       ),
       csrfToken: user.csrfToken,

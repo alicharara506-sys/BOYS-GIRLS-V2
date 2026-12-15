@@ -26,6 +26,8 @@ type SnapshotOptions = {
   channel?: string;
   status?: string;
   lowStock?: boolean;
+  // Print labels needs every product at once, not one page of the inventory.
+  labels?: boolean;
 };
 function safeNumber(value: number | bigint | null) {
   const result = Number(value || 0);
@@ -113,11 +115,12 @@ export async function commerceSnapshot(
     "returns",
     "",
   );
-  const productSelector = has("pos", "purchases", "returns");
+  const allLabels = section === "inventory" && Boolean(options.labels);
+  const productSelector = has("pos", "purchases", "returns") || allLabels;
   const orderModule = has("orders", "returns", "reports", "");
   const inventoryPattern = `%${query}%`;
   const inventorySelection =
-    section === "inventory"
+    section === "inventory" && !allLabels
       ? (
           await db.$queryRaw<{ ids: string; total: bigint }[]>(Prisma.sql`
     WITH inventory_selection AS (

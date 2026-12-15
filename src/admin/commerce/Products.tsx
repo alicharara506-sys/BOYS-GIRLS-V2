@@ -1,7 +1,7 @@
 import { prepareImage } from "../prepare-image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Barcode, Plus, Search, Upload } from "lucide-react";
+import { Barcode, Minus, Plus, Search, Upload } from "lucide-react";
 import type { CommerceSnapshot } from "../../server/commerce/queries.server";
 import {
   amount,
@@ -724,11 +724,88 @@ function LabelBarcode({ value }: { value: string }) {
   }, [value]);
   return <svg ref={ref} aria-label={`Barcode ${value}`} />;
 }
+type LabelProduct = CommerceSnapshot["products"][number];
+type LabelVariant = LabelProduct["variants"][number] & { product: LabelProduct };
+const MAX_LABEL_COPIES = 500;
+// The owner picks which sizes and colors get labels, and how many of each; only those print.
+function LabelPicker({ printable }: { printable: LabelVariant[] }) {
+  const [copies, setCopies] = useState<Record<string, number>>({});
+  const clampCopies = (n: number) => Math.max(0, Math.min(MAX_LABEL_COPIES, Math.round(n) || 0));
+  const set = (id: string, n: number) => setCopies((current) => ({ ...current, [id]: clampCopies(n) }));
+  const setAll = (count: (v: LabelVariant) => number) =>
+    setCopies((current) => ({ ...current, ...Object.fromEntries(printable.map((v) => [v.id, clampCopies(count(v))])) }));
+  const total = printable.reduce((sum, v) => sum + (copies[v.id] || 0), 0);
+  const groups: { product: LabelProduct; variants: LabelVariant[] }[] = [];
+  for (const v of printable) {
+    const last = groups[groups.length - 1];
+    if (last?.product.id === v.product.id) last.variants.push(v);
+    else groups.push({ product: v.product, variants: [v] });
+  }
+  return (
+    <>
+      <div className="co-label-picker">
+        <div className="co-label-picker-actions">
+          <button className="co-button" type="button" onClick={() => setAll(() => 1)}>1 of each</button>
+          <button className="co-button" type="button" onClick={() => setAll((v) => v.stock)}>Match stock</button>
+          <button className="co-button" type="button" onClick={() => setCopies({})}>Clear</button>
+        </div>
+        {!printable.length && <p>No items match. Clear the search on the stock page to see everything.</p>}
+        {groups.map(({ product, variants }) => (
+          <section key={product.id} className="co-label-group">
+            <h3>{product.name}</h3>
+            {variants.map((v) => {
+              const count = copies[v.id] || 0;
+              const name = `${product.name} ${v.size} ${v.color}`;
+              return (
+                <div key={v.id} className={`co-label-row ${count ? "is-picked" : ""}`}>
+                  <span>
+                    <strong>{v.size} · {v.color}</strong>
+                    <small>{v.stock} in stock · {usd(finalPrice(product.price, product))}</small>
+                  </span>
+                  <span className="co-label-count">
+                    <button type="button" aria-label={`One label less for ${name}`} disabled={!count} onClick={() => set(v.id, count - 1)}><Minus size={14} /></button>
+                    <input type="number" inputMode="numeric" min={0} max={MAX_LABEL_COPIES} aria-label={`Labels for ${name}`}
+                      value={count} onChange={(e) => set(v.id, Number(e.target.value))} />
+                    <button type="button" aria-label={`One label more for ${name}`} disabled={count >= MAX_LABEL_COPIES} onClick={() => set(v.id, count + 1)}><Plus size={14} /></button>
+                  </span>
+                </div>
+              );
+            })}
+          </section>
+        ))}
+        <div className="co-label-picker-total">
+          <span><strong>{total}</strong> {total === 1 ? "label" : "labels"} selected</span>
+          {total > 0 && <PrintButton label={`Print ${total} ${total === 1 ? "label" : "labels"}`} />}
+        </div>
+      </div>
+      <div className="co-label-sheet">
+        {printable.flatMap((v) =>
+          Array.from({ length: copies[v.id] || 0 }, (_, i) => (
+            <div className="co-label" key={`${v.id}-${i}`}>
+              <strong>{v.product.name}</strong>
+              <small>
+                {v.size} · {v.color} · {usd(finalPrice(v.product.price, v.product))}
+              </small>
+              <LabelBarcode value={v.barcode} />
+            </div>
+          )),
+        )}
+      </div>
+    </>
+  );
+}
 export function Inventory({ data }: Props) {
   const { params, setParams, query, setQuery } = useAdminSearch();
   const low = params.get("low") === "1";
   const [adjust, setAdjust] = useState<string | null>(null);
-  const [labels, setLabels] = useState(false);
+  // Print labels lives in the address (?labels=1) so the page loads every product, not one page.
+  const labels = params.get("labels") === "1";
+  const setLabels = (open: boolean) =>
+    setParams((current) => {
+      if (open) current.set("labels", "1");
+      else current.delete("labels");
+      return current;
+    });
   // "products": one card per product with its stock grid (easiest on a phone).
   // "table": every size × color as a row, with SKU, barcode and cost.
   const [view, setView] = useState<"products" | "table">("products");
@@ -1005,8 +1082,8 @@ export function Inventory({ data }: Props) {
         </Modal>
       )}
       {labels && (
-        <Modal title="Barcode labels" onClose={() => setLabels(false)}>
-          <p>{printable.length} printable labels on inventory page {data.pagination.page}, one per matching size and color.</p>
+        <Modal title="Print labels" onClose={() => setLabels(false)}>
+          <p>Pick what to print and how many of each. After a restock, enter the number of pieces that arrived for that size only. Use the search box on the stock page to narrow the list.</p>
           {skipped.length > 0 && (
             <div className="co-alert warning" role="alert">
               <details>
@@ -1025,18 +1102,7 @@ export function Inventory({ data }: Props) {
               </details>
             </div>
           )}
-          {printable.length > 0 && <PrintButton label="Print labels" />}
-          <div className="co-label-sheet">
-            {printable.map((v) => (
-              <div className="co-label" key={v.id}>
-                <strong>{v.product.name}</strong>
-                <small>
-                  {v.size} · {v.color} · {usd(finalPrice(v.product.price, v.product))}
-                </small>
-                <LabelBarcode value={v.barcode} />
-              </div>
-            ))}
-          </div>
+          <LabelPicker printable={printable} />
         </Modal>
       )}
     </>
