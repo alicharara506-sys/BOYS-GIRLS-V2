@@ -45,9 +45,9 @@ test("Maternity and Outlet have products and useful category pages", async ({ pa
     await page.goto(`/category/${category}`);
     expect(await page.locator(".shop-grid .product-card").count()).toBeGreaterThan(0);
   }
-  const favicon = await request.get("/favicon.svg");
+  const favicon = await request.get("/favicon.ico");
   expect(favicon.status()).toBe(200);
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/favicon.svg");
+  await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute("href", "/favicon.ico");
 });
 
 for (const adminPath of ["/admin/login", "/ADMIN/login", "/%61dmin/login"]) {
