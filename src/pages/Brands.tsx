@@ -1,58 +1,27 @@
-import { useRef, type CSSProperties, type PointerEvent } from "react";
+import { type CSSProperties } from "react";
 import { Link } from "../components/LocalizedLink";
-import { ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { approvedBrands } from "../data/brands";
 import { SplitTitle } from "../components/HeroSection";
 import { pageHeading } from "../config/seo";
 import { useLocale } from "../i18n/Locale";
 
-// The best-known brands, first and on large cards.
+// The best-known brands, shown first in a row of their own.
 const FEATURED = ["Carter's", "Disney", "Gap"];
-// How far the cursor's light reaches across the cards, in pixels.
-const REACH = 340;
-// Every card takes the shop's pink or blue, alternating, so the page stays on theme.
+// The shop's pink and blue, alternating, so the page stays on theme.
 const tints = ["#fc538e", "#00a8f0"];
 
-// Every brand as a directory, like a partner list: the leading brands on large cards, the rest
-// on compact ones. One light follows the cursor across all of them, warming each card's surface
-// and lighting its edge in the brand's own colour as the cursor comes near.
+// Every brand the shop carries: the leading three in a row, then an A–Z directory of pills that
+// always show the full name, so the whole list reads at a glance on a phone.
 export default function Brands() {
   const { t, language } = useLocale();
-  const listRef = useRef<HTMLDivElement>(null);
   const sorted = [...approvedBrands].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
   const featured = FEATURED.filter((brand) => sorted.includes(brand as (typeof approvedBrands)[number]));
-  const rest = sorted.filter((brand) => !FEATURED.includes(brand));
-
-  const light = (event: PointerEvent<HTMLDivElement>) => {
-    listRef.current?.querySelectorAll<HTMLElement>(".brand-card").forEach((card) => {
-      const box = card.getBoundingClientRect();
-      const x = event.clientX - box.left;
-      const y = event.clientY - box.top;
-      const dx = Math.max(box.left - event.clientX, 0, event.clientX - box.right);
-      const dy = Math.max(box.top - event.clientY, 0, event.clientY - box.bottom);
-      card.style.setProperty("--mx", `${x}px`);
-      card.style.setProperty("--my", `${y}px`);
-      card.style.setProperty("--near", Math.max(0, 1 - Math.hypot(dx, dy) / REACH).toFixed(3));
-    });
-  };
-  const dark = () => listRef.current?.querySelectorAll<HTMLElement>(".brand-card").forEach((card) => card.style.setProperty("--near", "0"));
-
-  const card = (brand: string, index: number, large = false) => {
-    const tint = tints[index % 2];
-    return <li key={brand} style={{ "--i": index } as CSSProperties}>
-      <div className={`brand-card ${large ? "brand-card-lg" : ""}`} style={{ "--brand": tint } as CSSProperties}>
-        <span className="brand-card-light" aria-hidden="true" />
-        <span className="brand-card-edge" aria-hidden="true" />
-        <span className="brand-card-head">
-          <span className="brand-card-icon" aria-hidden="true">{brand.replace(/[^A-Za-z]/g, "").slice(0, large ? 2 : 1)}</span>
-          <span className="brand-card-name">
-            {large && <small>{t("Featured")}</small>}
-            <strong>{brand}</strong>
-          </span>
-        </span>
-      </div>
-    </li>;
-  };
+  const groups = new Map<string, string[]>();
+  for (const brand of sorted.filter((b) => !FEATURED.includes(b))) {
+    const letter = brand[0].toUpperCase();
+    groups.set(letter, [...(groups.get(letter) ?? []), brand]);
+  }
 
   return <div className="brands-v3 page-width">
     <nav className="breadcrumbs brands-v3-crumbs" aria-label="Breadcrumb">
@@ -74,9 +43,21 @@ export default function Brands() {
       <p className="contact-lead">{t("Brands you'll find here")}</p>
     </header>
 
-    <div className="brands-v3-list" ref={listRef} onPointerMove={light} onPointerLeave={dark}>
-      <ul className="brands-v3-featured">{featured.map((brand, i) => card(brand, i, true))}</ul>
-      <ul className="brands-v3-grid">{rest.map((brand, i) => card(brand, i + featured.length))}</ul>
+    <ul className="brands-featured" aria-label={t("Featured")}>
+      {featured.map((brand, i) => <li key={brand} style={{ "--brand": tints[i % 2], "--i": i } as CSSProperties}>
+        <small>{t("Featured")}</small><strong>{brand}</strong>
+      </li>)}
+    </ul>
+
+    <div className="brands-az">
+      {[...groups].map(([letter, brands], g) => <section key={letter} className="brands-az-group" aria-label={letter} style={{ "--i": g } as CSSProperties}>
+        <span className="brands-az-letter" aria-hidden="true">{letter}</span>
+        <ul>{brands.map((brand, i) => <li key={brand} style={{ "--brand": tints[(g + i) % 2] } as CSSProperties}>{brand}</li>)}</ul>
+      </section>)}
+    </div>
+
+    <div className="brands-cta">
+      <Link className="btn btn-pink" to="/shop">{t("Shop all")} <ArrowRight size={16} aria-hidden="true" /></Link>
     </div>
   </div>;
 }

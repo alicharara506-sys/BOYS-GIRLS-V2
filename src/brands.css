@@ -4,77 +4,40 @@
 .brands-v3-head { position: relative; isolation: isolate; display: grid; justify-items: center; gap: 16px; padding: clamp(24px, 4vw, 52px) 0 clamp(28px, 3vw, 44px); text-align: center; }
 .brands-v3-head .contact-title { animation: none; }
 
-.brands-v3-list { display: grid; gap: 16px; }
-.brands-v3-featured, .brands-v3-grid { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
-.brands-v3-featured { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.brands-v3-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.brands-v3-list li { animation: faq-in .6s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(.6s + var(--i) * 35ms); }
-
-/* Each card: glass, warming where the cursor's light reaches it and lit at the edge in its brand's colour. */
-.brand-card {
-  cursor: default;
-  --mx: 50%; --my: 50%; --near: 0;
-  position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; height: 100%;
-  min-height: 84px; padding: 18px; border-radius: 22px; overflow: hidden; justify-content: center;
-  background: var(--bng-tone-339); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 0 0 1px var(--bng-tone-340) inset, 0 14px 30px -26px var(--bng-tone-368);
-  color: var(--bng-tone-325); transition: translate .5s cubic-bezier(.23, 1, .32, 1), box-shadow .5s ease, background-color .5s ease;
+/* The three leading brands, side by side. */
+.brands-featured { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 clamp(20px, 3vw, 32px); padding: 0; list-style: none; }
+.brands-featured li {
+  position: relative; overflow: hidden; display: grid; gap: 4px; padding: clamp(14px, 2vw, 24px); border-radius: 20px; text-align: center;
+  background: var(--bng-tone-339); box-shadow: 0 0 0 1px var(--bng-tone-340) inset, 0 14px 30px -24px color-mix(in oklab, var(--brand) 70%, transparent);
+  animation: faq-in .6s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(.5s + var(--i) * 60ms);
 }
-.brand-card-light { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: var(--near); background: radial-gradient(320px circle at var(--mx) var(--my), color-mix(in oklab, var(--brand) 16%, transparent), transparent 70%); transition: opacity .3s ease; }
-.brand-card-edge {
-  position: absolute; inset: 0; z-index: 2; padding: 1.5px; border-radius: inherit; pointer-events: none; opacity: var(--near);
-  background: radial-gradient(320px circle at var(--mx) var(--my), var(--brand), transparent 75%);
-  -webkit-mask: linear-gradient(var(--bng-tone-322) 0 0) content-box, linear-gradient(var(--bng-tone-322) 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(var(--bng-tone-322) 0 0) content-box exclude, linear-gradient(var(--bng-tone-322) 0 0);
-  transition: opacity .3s ease;
-}
-/* Hovered, the card lifts and its whole edge lights up, with a beam running round it. */
-.brand-card::before {
-  content: ""; position: absolute; inset: 0; z-index: 3; padding: 1.5px; border-radius: inherit; pointer-events: none; opacity: 0;
-  background: conic-gradient(from var(--beam), transparent 0deg 200deg, var(--brand) 290deg, var(--bng-tone-7) 320deg, var(--brand) 340deg, transparent 360deg);
-  -webkit-mask: linear-gradient(var(--bng-tone-322) 0 0) content-box, linear-gradient(var(--bng-tone-322) 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(var(--bng-tone-322) 0 0) content-box exclude, linear-gradient(var(--bng-tone-322) 0 0);
-  animation: bh-beam 2.6s linear infinite; transition: opacity .4s ease;
-}
-.brand-card:hover { color: var(--bng-tone-325); translate: 0 -4px; background: var(--bng-tone-218); box-shadow: 0 0 0 1px var(--bng-tone-7) inset, 0 26px 46px -26px color-mix(in oklab, var(--brand) 75%, transparent); }
-.brand-card:hover::before { opacity: 1; }
-.brand-card:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--bng-tone-7), 0 0 0 5px var(--brand); }
+.brands-featured li::after { content: ""; position: absolute; inset: auto -30% -70% -30%; height: 100%; z-index: -1; border-radius: 50%; background: radial-gradient(circle, color-mix(in oklab, var(--brand) 18%, transparent), transparent 70%); }
+.brands-featured small { color: var(--brand); font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.brands-featured strong { font-family: Quicksand, sans-serif; font-size: clamp(17px, 2vw, 26px); font-weight: 700; letter-spacing: -.01em; }
+html[dir="rtl"] .brands-featured small { letter-spacing: 0; }
 
-.brand-card-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
-/* The brand's initials as an app icon: a rounded glass square tinted with its colour. */
-.brand-card-icon {
-  display: grid; flex: none; place-items: center; width: 48px; height: 48px; border-radius: 15px;
-  background: color-mix(in oklab, var(--brand) 9%, white); color: var(--brand);
-  box-shadow: 0 1px 0 var(--bng-tone-7) inset, 0 0 0 1px color-mix(in oklab, var(--brand) 18%, transparent), 0 8px 18px -10px color-mix(in oklab, var(--brand) 70%, transparent);
-  font-family: Quicksand, sans-serif; font-size: 18px; font-weight: 800; text-transform: uppercase;
-  transition: background-color .4s ease, color .4s ease, transform .6s cubic-bezier(.34, 1.56, .64, 1), box-shadow .4s ease;
+/* A–Z: a letter, then that letter's brands as pills showing their whole name. */
+.brands-az { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(24px, 4vw, 56px); }
+.brands-az-group { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--bng-tone-340); animation: faq-in .6s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(.6s + var(--i) * 30ms); }
+.brands-az-letter { padding-top: 3px; color: var(--bng-tone-370); font-family: Quicksand, sans-serif; font-size: 18px; font-weight: 800; }
+.brands-az-group ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.brands-az-group li {
+  padding: 8px 14px; border-radius: 999px; background: var(--bng-tone-339); box-shadow: 0 0 0 1px var(--bng-tone-340) inset;
+  color: var(--bng-tone-325); font-family: Quicksand, sans-serif; font-size: 14px; font-weight: 700; line-height: 1.3;
+  transition: color .3s ease, box-shadow .3s ease, background-color .3s ease;
 }
-.brand-card:hover .brand-card-icon { background: var(--brand); color: var(--bng-tone-7); transform: rotate(-8deg) scale(1.08); box-shadow: 0 1px 0 var(--bng-tone-389) inset, 0 12px 24px -10px var(--brand); }
-.brand-card-name { display: grid; gap: 2px; min-width: 0; }
-.brand-card-name small { color: var(--brand); font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
-html[dir="rtl"] .brand-card-name small { letter-spacing: 0; }
-.brand-card-name strong { overflow: hidden; font-family: Quicksand, sans-serif; font-size: 16px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; transition: color .35s ease; }
-.brand-card:hover .brand-card-name strong { color: var(--brand); }
-.brand-card-cta { display: inline-flex; align-items: center; gap: 6px; color: var(--bng-tone-370); font-size: 13px; font-weight: 700; transition: color .35s ease; }
-.brand-card-cta svg { transition: transform .4s cubic-bezier(.23, 1, .32, 1); }
-.brand-card:hover .brand-card-cta { color: var(--brand); }
-.brand-card:hover .brand-card-cta svg { transform: translateX(4px); }
-html[dir="rtl"] .brand-card-cta svg { scale: -1 1; }
-html[dir="rtl"] .brand-card:hover .brand-card-cta svg { transform: translateX(-4px); }
+.brands-az-group li:hover { color: var(--brand); background: var(--bng-tone-7); box-shadow: 0 0 0 1px color-mix(in oklab, var(--brand) 40%, transparent) inset; }
 
-/* The featured cards are larger, with the brand's colour glowing softly in a corner. */
-.brand-card-lg { min-height: 190px; padding: 24px; border-radius: 26px; }
-.brand-card-lg::after { content: ""; position: absolute; top: -40%; inset-inline-end: -20%; z-index: -2; width: 70%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, color-mix(in oklab, var(--brand) 22%, transparent), transparent 70%); filter: blur(10px); transition: transform .8s cubic-bezier(.23, 1, .32, 1); }
-.brand-card-lg:hover::after { transform: scale(1.25); }
-.brand-card-lg .brand-card-icon { width: 64px; height: 64px; border-radius: 20px; font-size: 22px; }
-.brand-card-lg .brand-card-name strong { font-size: 24px; letter-spacing: -.02em; }
+.brands-cta { display: flex; justify-content: center; margin-top: clamp(28px, 4vw, 44px); }
+.brands-cta .btn { display: inline-flex; align-items: center; gap: 8px; }
+html[dir="rtl"] .brands-cta svg { scale: -1 1; }
 
-@media (max-width: 1100px) { .brands-v3-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
-  .brands-v3-featured { grid-template-columns: 1fr; }
-  .brands-v3-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
-  .brand-card { padding: 14px; gap: 12px; }
-  .brand-card-icon { width: 40px; height: 40px; font-size: 15px; }
-  .brand-card-name strong { font-size: 14px; }
-  .brand-card-lg { min-height: 0; }
+  .brands-featured { gap: 8px; }
+  .brands-featured li { padding: 14px 8px; border-radius: 16px; }
+  .brands-featured small { font-size: 9px; letter-spacing: .1em; }
+  .brands-az { grid-template-columns: 1fr; }
+  .brands-az-group { grid-template-columns: 26px minmax(0, 1fr); gap: 8px; padding: 10px 0; }
+  .brands-az-letter { font-size: 16px; }
+  .brands-az-group li { padding: 7px 12px; font-size: 13px; }
 }
