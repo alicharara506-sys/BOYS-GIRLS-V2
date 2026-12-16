@@ -200,6 +200,22 @@ export default function HeroSection() {
             <span className="bh-cta-arrow" aria-hidden="true"><ArrowRight size={18} /></span>
           </Link>
         </div>
+        <div className="bh-perks">
+          <div className="bh-badge bh-badge-delivery">
+            <span className="bh-badge-icon bh-badge-icon-truck"><span className="bh-road" /><Truck size={18} /></span>
+            <span>{delivery.fee === 0
+              ? <><strong>{t("FREE delivery")}</strong><small>{t("Delivery all over Lebanon")}</small></>
+              : delivery.freeFrom === null
+                ? <><strong>{t("Delivery all over Lebanon")}</strong><small>{t("Delivery {amount}").replace("{amount}", dollars(delivery.fee))}</small></>
+                : <><strong>{t("FREE delivery")}</strong><small>{t("all over Lebanon on orders of {amount}+").replace("{amount}", dollars(delivery.freeFrom))}</small></>}</span>
+            <svg className="bh-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+          </div>
+          <div className="bh-badge bh-badge-cod">
+            <span className="bh-badge-icon bh-badge-icon-pink bh-badge-icon-heart"><Heart size={17} /></span>
+            <span><strong>{t("Cash on Delivery available")}</strong></span>
+            <svg className="bh-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+          </div>
+        </div>
       </div>
 
       <div className={`bh-stage play ${tint ? `is-${tint}` : ""}`} ref={stageRef} onPointerDown={follow} onPointerMove={follow} onPointerUp={release} onPointerCancel={release} onPointerLeave={settle} aria-hidden="true">
@@ -230,20 +246,6 @@ export default function HeroSection() {
           </span>)}
         </div>)}
 
-        <div className="bh-badge bh-badge-delivery">
-          <span className="bh-badge-icon bh-badge-icon-truck"><span className="bh-road" /><Truck size={18} /></span>
-          <span>{delivery.fee === 0
-            ? <><strong>{t("FREE delivery")}</strong><small>{t("Delivery all over Lebanon")}</small></>
-            : delivery.freeFrom === null
-              ? <><strong>{t("Delivery all over Lebanon")}</strong><small>{t("Delivery {amount}").replace("{amount}", dollars(delivery.fee))}</small></>
-              : <><strong>{t("FREE delivery")}</strong><small>{t("all over Lebanon on orders of {amount}+").replace("{amount}", dollars(delivery.freeFrom))}</small></>}</span>
-          <svg className="bh-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
-        </div>
-        <div className="bh-badge bh-badge-cod">
-          <span className="bh-badge-icon bh-badge-icon-pink bh-badge-icon-heart"><Heart size={17} /></span>
-          <span><strong>{t("Cash on Delivery available")}</strong></span>
-          <svg className="bh-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
-        </div>
       </div>
     </div>
   </section>;

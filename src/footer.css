@@ -33,58 +33,22 @@ html[dir="rtl"] .footer-beam span { animation-direction: reverse; }
 /* Edges sink a little deeper so the white text always reads clearly. */
 .footer-glows::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, var(--bng-tone-444), transparent 30%, transparent 70%, var(--bng-tone-445)); }
 
-.footer-inner { margin: 0 auto; padding-top: clamp(40px, 5vw, 64px); }
-
-/* ---------- Newsletter, as a compact field in the brand column ---------- */
-.footer-signup { display: grid; gap: 6px; min-width: 0; max-width: 380px; margin-top: 6px; }
-.footer-signup .footer-signup-title { margin: 0; color: var(--bng-tone-7); font-family: Quicksand, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
-.footer-signup > p { margin: 0 0 6px; color: var(--bng-tone-446); font-size: 13px; line-height: 1.5; }
-.footer-signup .newsletter.compact { display: block; padding: 0; border-radius: 0; background: none; box-shadow: none; transform: none; }
-.footer-signup .newsletter form {
-  display: flex; min-width: 0; padding: 4px; border-radius: 999px; overflow: hidden;
-  background: var(--bng-tone-447); box-shadow: 0 0 0 1px var(--bng-tone-448) inset;
-  transition: box-shadow .3s ease, background-color .3s ease;
-}
-.footer-signup .newsletter form:focus-within { background: var(--bng-tone-449); box-shadow: 0 0 0 1px var(--bng-tone-332) inset, 0 0 0 4px var(--bng-tone-450); }
-.footer-signup .newsletter input { flex: 1; min-width: 0; width: auto; padding: 10px 14px; border: 0; background: transparent; color: var(--bng-tone-7); font-size: 13px; }
-.footer-signup .newsletter input::placeholder { color: var(--bng-tone-451); }
-.footer-signup .newsletter input:focus { outline: none; background: transparent; box-shadow: none; }
-/* Browsers paint autofilled fields light; keep the field dark glass with white text. */
-.footer-signup .newsletter input:-webkit-autofill,
-.footer-signup .newsletter input:-webkit-autofill:hover,
-.footer-signup .newsletter input:-webkit-autofill:focus {
-  -webkit-text-fill-color: var(--bng-tone-7); caret-color: var(--bng-tone-7);
-  -webkit-box-shadow: 0 0 0 40px var(--bng-tone-452) inset; box-shadow: 0 0 0 40px var(--bng-tone-452) inset;
-  border-radius: 999px; transition: background-color 9999s ease-out 0s;
-}
-.footer-signup .newsletter .btn {
-  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 38px; padding: 8px 16px; border-radius: 999px; font-size: 12px;
-  background: linear-gradient(120deg, var(--bng-tone-405), var(--bng-tone-406) 60%, var(--bng-tone-407)); color: var(--bng-tone-7); box-shadow: 0 8px 18px -10px var(--bng-tone-409);
-  transition: box-shadow .35s ease, filter .35s ease;
-}
-.footer-signup .newsletter .btn:hover { filter: brightness(1.06); box-shadow: 0 0 0 3px var(--bng-tone-342), 0 10px 22px -10px var(--bng-tone-412); }
-.footer-signup .form-error { margin-top: 6px; color: var(--bng-tone-453); font-size: 12px; }
+.footer-inner { margin: 0 auto; padding-top: clamp(28px, 4vw, 56px); }
 
 /* ---------- Brand and contacts | panels ---------- */
-.footer-grid { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: clamp(32px, 4vw, 56px); }
+.footer-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(20px, 4vw, 56px); }
 /* Nested grids must shrink to their track instead of widening it to fit a label. */
-.footer-grid > *, .footer-panels > *, .footer-brands > li { min-width: 0; }
-.footer-brand { display: grid; align-content: start; gap: 18px; }
+.footer-grid > *, .footer-panels > * { min-width: 0; }
+.footer-brand { display: grid; align-content: start; gap: 16px; }
 .footer-brand > p { max-width: 300px; margin: 0; color: var(--bng-tone-354); font-size: 14px; line-height: 1.6; }
-.footer-contacts { display: grid; gap: 14px; margin-top: 6px; }
-.footer-contact { display: flex; align-items: center; gap: 12px; color: inherit; }
-.footer-contact-icon {
-  display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+.footer-socials { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.footer-socials a {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
   background: var(--bng-tone-436); color: var(--bng-tone-355); box-shadow: 0 0 0 1px var(--bng-tone-448) inset;
   transition: background-color .3s ease, color .3s ease, box-shadow .3s ease;
 }
-.footer-contact:hover .footer-contact-icon { background: var(--bng-tone-7); color: var(--bng-tone-331); box-shadow: 0 0 0 1px var(--bng-tone-7) inset, 0 0 22px -4px var(--bng-tone-331); }
-.footer-contact-copy { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
-.footer-contact-copy small { color: var(--bng-tone-451); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-.footer-contact-copy > span { color: var(--bng-tone-340); font-size: 14px; transition: color .3s ease; }
-a.footer-contact:hover .footer-contact-copy > span { color: var(--bng-tone-7); }
-
-.footer-panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.footer-socials a:hover, .footer-socials a:focus-visible { background: var(--bng-tone-7); color: var(--bng-tone-331); box-shadow: 0 0 0 1px var(--bng-tone-7) inset, 0 0 22px -4px var(--bng-tone-331); outline: none; }
+.footer-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .footer-panel {
   --x: 50%; --y: 0%;
   position: relative; isolation: isolate;
@@ -127,42 +91,30 @@ a.footer-contact:hover .footer-contact-copy > span { color: var(--bng-tone-7); }
 .footer-links a:hover .footer-link-arrow, .footer-links a:focus-visible .footer-link-arrow { color: var(--bng-tone-457); }
 html[dir="rtl"] .footer-link-arrow { scale: -1 1; }
 
-/* Brand names on glass tiles that turn white and take the brand's colour on hover. */
-.footer-brands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 4px; list-style: none; }
-.footer-brands a, .footer-brand-tile {
-  display: grid; place-items: center; min-height: 52px; padding: 6px 10px; border-radius: 14px; text-align: center; overflow-wrap: anywhere;
-  background: var(--bng-tone-454); box-shadow: 0 0 0 1px var(--bng-tone-436) inset;
-  color: var(--bng-tone-461); font-family: Quicksand, sans-serif; font-size: 13px; font-weight: 700;
-  transition: background-color .3s ease, color .3s ease, box-shadow .3s ease;
-}
-.footer-brands a:hover, .footer-brands a:focus-visible, .footer-brand-tile:hover { background: var(--bng-tone-7); color: var(--brand); box-shadow: 0 0 0 1px var(--bng-tone-7) inset, 0 12px 26px -12px var(--bng-tone-462); outline: none; }
-
 /* ---------- Copyright line ---------- */
-.footer-bottom-v2 { margin-top: clamp(40px, 5vw, 56px); border-top: 1px solid var(--bng-tone-436); }
+.footer-bottom-v2 { margin-top: clamp(20px, 4vw, 48px); border-top: 1px solid var(--bng-tone-436); }
 .footer-bottom-v2 > div { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin: 0 auto; padding: 22px 0; color: var(--bng-tone-451); font-size: 12px; }
 .footer-bottom-v2 span { display: inline-flex; align-items: center; gap: 6px; }
 .footer-bottom-v2 a { color: var(--bng-tone-339); transition: color .3s ease; }
 .footer-bottom-v2 a:hover { color: var(--bng-tone-7); }
 
-html[dir="rtl"] .footer-panel-title, html[dir="rtl"] .footer-contact-copy small { letter-spacing: 0; }
+html[dir="rtl"] .footer-panel-title { letter-spacing: 0; }
 
 @media (max-width: 1100px) {
   .footer-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Phones: Shop and Help side by side, Brands beneath, so the footer stays short. */
+/* Phones: Shop and Help side by side, so the footer stays short. */
 @media (max-width: 760px) {
   .footer-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .footer-panels > .footer-panel:nth-child(2) { grid-column: 1 / -1; order: 3; }
   .footer-panel .footer-panel-heading { gap: 6px; padding: 10px 8px 6px; }
   .footer-panel-icon, .footer-panel-count { flex: none; }
   .footer-panel-title { min-width: 0; font-size: 11px; letter-spacing: .12em; overflow-wrap: anywhere; }
   .footer-links a { padding: 7px 8px; font-size: 13px; }
   .footer-link-label { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
   .footer-link-count { display: none; }
-  .footer-brands { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .footer-brands a, .footer-brand-tile { min-height: 44px; font-size: 12px; }
-  .footer-bottom-v2 > div { flex-direction: column; align-items: flex-start; }
+  .footer-links a { min-height: 40px; padding-block: 6px; }
+  .footer-bottom-v2 > div { padding: 16px 0; }
   /* At the end of the page, leave the fixed chat button below the final links. */
   .site-footer-v2:has(~ .wa-fab) .footer-bottom-v2 > div { padding-bottom: 88px; }
   body:has(.buy-bar.is-visible) .site-footer-v2:has(~ .wa-fab) .footer-bottom-v2 > div { padding-bottom: 164px; }

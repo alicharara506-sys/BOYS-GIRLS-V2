@@ -1,16 +1,12 @@
-import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useRef, type PointerEvent, type ReactNode } from "react";
 import { Link } from "../components/LocalizedLink";
-import { ArrowRight, HelpCircle, LayoutGrid, Sparkles, Tag, Truck } from "lucide-react";
+import { ArrowRight, HelpCircle, LayoutGrid, Sparkles } from "lucide-react";
 import { whatsAppUrl } from "./WhatsAppLink";
 import { socials, WhatsAppIcon } from "./SocialIcons";
 import { approvedBrands } from "../data/brands";
 import { linkCount, linkLabel, useSiteMenu } from "../state/siteMenu";
 import { useCatalog } from "../state/Catalog";
 import { useLocale } from "../i18n/Locale";
-import { brandColors } from "./BrandRibbon";
-import { business } from "../config/business";
-
-const FOOTER_BRANDS = 6;
 
 // A list of footer links with a glass highlight that glides to whichever link is under the
 // pointer or has keyboard focus.
@@ -58,17 +54,6 @@ function FooterPanel({ title, icon, count, children }: { title: string; icon: Re
   </div>;
 }
 
-// A way to reach the shop, with its icon on a small glass tile that turns white on hover.
-function ContactRow({ icon, label, children, href }: { icon: ReactNode; label: string; children: ReactNode; href?: string }) {
-  const body = <>
-    <span className="footer-contact-icon" aria-hidden="true">{icon}</span>
-    <span className="footer-contact-copy"><small>{label}</small><span>{children}</span></span>
-  </>;
-  return href
-    ? <a className="footer-contact" href={href} target="_blank" rel="noreferrer">{body}</a>
-    : <div className="footer-contact">{body}</div>;
-}
-
 // The site footer, set apart from the light page on a deep ink: a light travelling along its
 // top edge, soft pink and blue glows drifting behind it, the brand, the newsletter and every
 // way to reach the shop on one side, its categories, brands and help pages on the other, then
@@ -94,17 +79,10 @@ export default function Footer() {
       <div className="footer-grid">
         <div className="footer-brand">
           <p>{t("A children's shop in Lebanon")}</p>
-          <div className="footer-signup">
-            <p className="footer-signup-title">{t("Join our little circle")}</p>
-            <p>{t("Be the first to know about new arrivals, special offers and more.")}</p>
-            {whatsapp&&<a className="btn btn-pink" href={whatsapp} target="_blank" rel="noreferrer">{t("WhatsApp")} →</a>}
-          </div>
-          <div className="footer-contacts">
-            {socials.map(({ name, handle, href, Icon }) => <ContactRow key={name} icon={<Icon size={16} />} label={name} href={href}>
-              <span dir="ltr">{handle}</span>
-            </ContactRow>)}
-            {whatsapp && <ContactRow icon={<WhatsAppIcon size={16} />} label="WhatsApp" href={whatsapp}><span dir="ltr">{business.phoneDisplay}</span></ContactRow>}
-          </div>
+          <ul className="footer-socials">
+            {socials.map(({ name, href, Icon }) => <li key={name}><a href={href} target="_blank" rel="noreferrer" aria-label={name} title={name}><Icon size={18} /></a></li>)}
+            {whatsapp && <li><a href={whatsapp} target="_blank" rel="noreferrer" aria-label="WhatsApp" title="WhatsApp"><WhatsAppIcon size={18} /></a></li>}
+          </ul>
         </div>
 
         <div className="footer-panels">
@@ -112,18 +90,8 @@ export default function Footer() {
             <FooterLinkList>
               {shopLinks.map(({ link, count }) => <FooterLink key={link.key} to={link.href}
                 detail={count != null ? <span className="footer-link-count">{count}</span> : undefined}>{linkLabel(link, language, t)}</FooterLink>)}
+              <FooterLink to="/brands" detail={<span className="footer-link-count">{approvedBrands.length}</span>}>{t("All brands")}</FooterLink>
               <FooterLink to="/shop"><strong>{t("Shop all")}</strong></FooterLink>
-            </FooterLinkList>
-          </FooterPanel>
-
-          <FooterPanel title={t("Brands")} icon={<Tag size={14} />} count={approvedBrands.length}>
-            <ul className="footer-brands">
-              {approvedBrands.slice(0, FOOTER_BRANDS).map((brand) => <li key={brand}>
-                <span className="footer-brand-tile" style={{ "--brand": brandColors[brand] ?? "#fc538e" } as CSSProperties}>{brand}</span>
-              </li>)}
-            </ul>
-            <FooterLinkList>
-              <FooterLink to="/brands"><strong>{t("All brands")}</strong></FooterLink>
             </FooterLinkList>
           </FooterPanel>
 
@@ -143,8 +111,7 @@ export default function Footer() {
 
     <div className="footer-bottom-v2">
       <div className="page-width">
-        <span>© {new Date().getFullYear()} Boys & Girlz · {t("A children's shop in Lebanon")}</span>
-        <span><Truck size={14} aria-hidden="true" /> {t("Delivery all over Lebanon")} · <Link to="/contact">{t("Contact us")}</Link></span>
+        <span>© {new Date().getFullYear()} Boys & Girlz</span>
         <span className="footer-credit"><Sparkles size={13} aria-hidden="true" /> {t("Powered by")} <b dir="ltr">Olon Agency</b></span>
       </div>
     </div>
